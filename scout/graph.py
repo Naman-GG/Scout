@@ -9,6 +9,7 @@ from langgraph.graph import END, START, StateGraph
 from langgraph.types import interrupt
 from pydantic import BaseModel, Field
 
+from .dedup import unique
 from .jobs import SearchError, search_jobs
 
 
@@ -112,20 +113,6 @@ def title_conflicts(request: Request, title: str) -> bool:
     return bool(re.search(training, title, re.I) and not re.search(training, scope, re.I))
 
 
-def unique(rows: list[dict]) -> list[dict]:
-    seen_ids, seen_ads = set(), set()
-    result = []
-    for row in rows:
-        key = tuple(" ".join(row[k].casefold().split())
-                    for k in ("company", "title", "location", "description"))
-        if row["id"] in seen_ids or (all(key) and key in seen_ads):
-            continue
-        seen_ids.add(row["id"])
-        seen_ads.add(key)
-        result.append(row)
-    return result
-
-
 def build_graph(model, jobs=search_jobs):
     def structured(schema, instruction, data):
         return model.with_structured_output(schema, method="json_schema", strict=True).invoke([
@@ -205,7 +192,12 @@ def build_graph(model, jobs=search_jobs):
     def filter_jobs(state: State):
         old_count = state.get("screened", 0)
         rows = state["candidates"]
-        matches = list(state.get("postings", []))
+        # An expansion can add a source to an already screened posting.
+        sources = {row["id"]: row["duplicates"] for row in rows[:old_count] if "duplicates" in row}
+        matches = [
+            {**ad, "duplicates": sources[ad["id"]]} if ad.get("id") in sources else ad
+            for ad in state.get("postings", [])
+        ]
         eligible = [ad for ad in rows[old_count:] if not title_conflicts(state["request"], ad["title"])]
         for offset in range(0, len(eligible), 45):
             batch = eligible[offset:offset + 45]
