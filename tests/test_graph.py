@@ -31,7 +31,7 @@ def workflow(monkeypatch, ambiguous=False, thin=False, vague=False):
                 if data["request"] == "Engineer, Texas" and not data["history"]:
                     answer.update(role="Engineer", location="Texas", country="us", questions=[])
             elif "ads" in data:
-                answer = {"indices": [0]}
+                answer = {"indices": [0], "uncertain": []}
             else:
                 answer = dict(titles=["Data Analyst", "BI Analyst", "Analytics Analyst"], days=30,
                               target=30 if thin else 1)
@@ -57,6 +57,8 @@ def test_clear(monkeypatch):
     result = graph.invoke({"original": "Data Analyst, Bangalore"}, CONFIG)
     assert calls == ["Data Analyst"]
     assert len(result["postings"]) == 1
+    assert result["relevance_counts"] == {"confirmed": 1, "probable": 0, "rejected": 0}
+    assert result["relevance_confidence_cap"] == "High"
     assert not result["warnings"]
 
 
@@ -116,3 +118,56 @@ def test_rate_limit_recovery(monkeypatch):
     result = graph.invoke({"original": "Data Analyst, Bangalore"}, CONFIG)
     assert waits == [4]
     assert len(result["postings"]) == 1
+
+
+def test_title_conflicts_respect_request():
+    from scout.graph import Request, title_conflicts
+
+    request = Request(role="Software Engineer", details="Mid-level", location="Austin",
+                      country="us", questions=[])
+    assert title_conflicts(request, "Full Stack Software Developer - AI Trainer")
+    assert title_conflicts(request, "Sr. Software Engineer")
+    assert not title_conflicts(request, "Software Engineer II - AI Platform")
+    assert not title_conflicts(request, "Software Engineer")
+    request.details = ""
+    assert not title_conflicts(request, "Senior Software Engineer")
+    request.role = "AI Trainer"
+    assert not title_conflicts(request, "Software Engineer - AI Trainer")
+
+
+def test_probable_counts_toward_target_and_conflict_is_rejected(monkeypatch):
+    from scout.graph import Request, SearchPlan
+
+    graph, calls = workflow(monkeypatch)
+    request = Request(role="Software Engineer", location="Austin", country="us",
+                      details="Mid-level", questions=[])
+    state = dict(request=request, plan=SearchPlan(titles=["Software Engineer"], days=30, target=1),
+                 candidates=[dict(title="Software Engineer II", location="Austin", description="Build APIs"),
+                             dict(title="Senior Software Engineer", location="Austin", description="Build APIs")],
+                 searches=[{}])
+    config = graph.update_state(CONFIG, state, as_node="search")
+    result = graph.invoke(None, config)
+    assert result["postings"] == [dict(state["candidates"][0], relevance="probable")]
+    assert result["relevance_counts"] == {"confirmed": 0, "probable": 1, "rejected": 1}
+    assert result["relevance_confidence_cap"] == "Low"
+    assert result["warnings"] and not calls
+
+
+def test_mixed_sample_preserves_earlier_matches(monkeypatch):
+    from scout.graph import Request, SearchPlan
+
+    graph, calls = workflow(monkeypatch)
+    first = dict(title="Mid-level Software Engineer", location="Austin", description="Build APIs")
+    second = dict(first, title="Software Engineer")
+    state = dict(
+        request=Request(role="Software Engineer", location="Austin", country="us",
+                        details="Mid-level", questions=[]),
+        plan=SearchPlan(titles=["Software Engineer"], days=30, target=2),
+        candidates=[first, second], screened=1, searches=[{}, {}],
+        postings=[dict(first, relevance="confirmed")],
+    )
+    config = graph.update_state(CONFIG, state, as_node="broaden")
+    result = graph.invoke(None, config)
+    assert result["relevance_counts"] == {"confirmed": 1, "probable": 1, "rejected": 0}
+    assert result["relevance_confidence_cap"] == "Medium"
+    assert not calls
