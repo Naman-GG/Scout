@@ -65,7 +65,7 @@ def fetch_page(url: str, params: dict) -> dict:
 
 
 @tool
-def search_jobs(query: str, location: str, country: str, days: int) -> list[dict]:
+def search_jobs(query: str, location: str, country: str, days: int, limit: int = 45) -> list[dict]:
     """Search Adzuna for one title, city/region, lowercase country code and lookback in days."""
     params = {
         "app_id": os.environ["ADZUNA_APP_ID"],
@@ -73,7 +73,7 @@ def search_jobs(query: str, location: str, country: str, days: int) -> list[dict
         "what": query,
         "where": location,
         "max_days_old": days,
-        "results_per_page": 50,
+        "results_per_page": min(limit, 50),
     }
     postings = []
     for page in (1, 2):
@@ -85,6 +85,6 @@ def search_jobs(query: str, location: str, country: str, days: int) -> list[dict
                 postings.append(normalize(row, country).model_dump())
             except (ValidationError, KeyError, AttributeError):
                 continue
-        if len(data["results"]) < 50:
+        if len(postings) >= limit or len(data["results"]) < params["results_per_page"]:
             break
-    return postings
+    return postings[:limit]

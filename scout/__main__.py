@@ -25,7 +25,7 @@ def main():
         parser.error("Add these values to Joveo/.env: " + ", ".join(missing))
 
     model = ChatGroq(model=os.getenv("SCOUT_MODEL", "openai/gpt-oss-120b"),
-                     temperature=0, timeout=45, max_retries=2)
+                     temperature=0, reasoning_effort="low", timeout=45, max_retries=3)
     graph = build_graph(model)
     config = {"configurable": {"thread_id": str(uuid4())}}
     result = graph.invoke({"original": options.request}, config)

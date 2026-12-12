@@ -1,5 +1,6 @@
 """Day 1 workflow from hiring request to relevant, unique postings."""
 import json
+import re
 from typing import TypedDict
 
 from langgraph.checkpoint.memory import InMemorySaver
@@ -95,7 +96,11 @@ def build_graph(model, jobs=search_jobs):
     def intake(state: State):
         request = structured(
             Request,
-            "Interpret the hiring request including any corrections. Preserve seniority, skills, "
+            "Reconstruct the final hiring request. The latest answer overrides the original. "
+            "Put the complete specialized job title in role, e.g. 'Software Engineer' after "
+            "an answer naming software engineering. Do not leave role as 'Engineer' when "
+            "the discipline is known. Use the clarified city. Ask only about unresolved fields. "
+            "Preserve explicitly provided seniority, skills, "
             "work mode, currency and constraints in details. Location is the city or region for "
             "Adzuna. Country is a lowercase two-letter code (UK uses gb). Ask 1-3 targeted "
             "questions only if role or geography remains ambiguous. Engineer, Texas needs "
@@ -103,6 +108,13 @@ def build_graph(model, jobs=search_jobs):
             "requests return an empty questions list. Never invent missing answers.",
             {"request": state["original"], "history": state.get("history", [])},
         )
+        role = re.sub(r"\b(junior|senior|lead|staff|principal|mid[- ]level)\b", "",
+                      request.role.casefold()).strip()
+        if not request.questions and role in {"engineer", "analyst", "developer", "designer", "manager"}:
+            request.questions = [
+                f"Which discipline or specialization should the {request.role} have?",
+                f"Should the search cover all of {request.location} or a more specific area?",
+            ]
         if not request.questions and not (
             request.role.strip() and request.location.strip() and len(request.country) == 2
             and request.country.isascii() and request.country.isalpha()
@@ -115,7 +127,7 @@ def build_graph(model, jobs=search_jobs):
             SearchPlan,
             "Plan an Adzuna search. Give 1-3 distinct title variants, most specific first. "
             "Use a 30-day lookback and target 30 relevant ads unless requested otherwise. "
-            "Preserve the hiring scope. Use concise titles.",
+            "Use concise job titles. Pass location separately from the title query.",
             state["request"].model_dump(),
         )
         return {"plan": strategy}
@@ -136,6 +148,7 @@ def build_graph(model, jobs=search_jobs):
             raise ValueError("Expected a single jobs tool call.")
         args = jobs.args_schema.model_validate(response.tool_calls[0]["args"]).model_dump()
         args.update(location=request.location, country=request.country.lower())
+        args["limit"] = min(100, plan.target + 15)
         if not args["query"].strip() or not 1 <= args["days"] <= 90:
             raise ValueError("Invalid search parameters.")
         if args in history:
@@ -153,10 +166,10 @@ def build_graph(model, jobs=search_jobs):
         old_count = state.get("screened", 0)
         rows = state["candidates"]
         matches = list(state.get("postings", []))
-        for offset in range(old_count, len(rows), 25):
-            batch = rows[offset:offset + 25]
+        for offset in range(old_count, len(rows), 45):
+            batch = rows[offset:offset + 45]
             ads = [{"index": i, "title": ad["title"], "location": ad["location"],
-                    "excerpt": ad["description"][:500]} for i, ad in enumerate(batch)]
+                    "excerpt": ad["description"][:160]} for i, ad in enumerate(batch)]
             result = structured(
                 Matches,
                 "Return the zero-based indices of relevant ads for this hiring request. "

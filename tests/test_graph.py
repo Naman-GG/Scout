@@ -28,6 +28,8 @@ def workflow(monkeypatch, ambiguous=False, thin=False, vague=False):
                 ask = vague or (ambiguous and not data["history"])
                 answer = dict(role="Data Analyst", location="Bangalore", country="in",
                               details="", questions=["Which discipline?"] if ask else [])
+                if data["request"] == "Engineer, Texas" and not data["history"]:
+                    answer.update(role="Engineer", location="Texas", country="us", questions=[])
             elif "ads" in data:
                 answer = {"indices": [0]}
             else:
@@ -56,6 +58,13 @@ def test_clear(monkeypatch):
     assert calls == ["Data Analyst"]
     assert len(result["postings"]) == 1
     assert not result["warnings"]
+
+
+def test_generic_role_pauses_even_when_model_skips_questions(monkeypatch):
+    graph, calls = workflow(monkeypatch)
+    result = graph.invoke({"original": "Engineer, Texas"}, CONFIG)
+    assert "discipline" in result["__interrupt__"][0].value[0]
+    assert not calls
 
 
 def test_resume_and_broaden(monkeypatch):
