@@ -100,6 +100,37 @@ def mid_level_only(request: Request) -> bool:
     ))
 
 
+def search_titles(request: Request, proposals: list[str]) -> list[str]:
+    """Try explicit level evidence first, then broaden without moving the search."""
+    role = " ".join(request.role.split())
+    titles = []
+    if mid_level_only(request):
+        role = re.sub(r"\bmid[- ]?level\b", "", role, flags=re.I).strip()
+        titles.append(f"Mid Level {role}")
+    titles.append(role)
+    places = [part.strip() for part in request.location.split(",") if part.strip()]
+    role_words = set(role.casefold().split())
+    for proposal in proposals:
+        title = " ".join(proposal.split())
+        if not title or any(re.search(rf"(?<!\w){re.escape(place)}(?!\w)", title, re.I)
+                            for place in places):
+            continue
+        if re.search(r"\b(remote|hybrid|on[- ]?site)\b", title, re.I):
+            continue
+        # Adding a qualifier to the same title narrows an expansion.
+        tokens = set(title.casefold().replace("-", " ").split())
+        if "analyst" in role_words and "analyst" not in tokens:
+            continue
+        if "data" in role_words and "analyst" in role_words and not (
+            tokens & {"data", "analytics", "bi"} or {"business", "intelligence"} <= tokens
+        ):
+            continue
+        if any(set(t.casefold().replace("-", " ").split()) <= tokens for t in titles):
+            continue
+        titles.append(title)
+    return titles[:3]
+
+
 def title_conflicts(request: Request, title: str) -> bool:
     """Exclude explicit conflicts before asking the model to interpret excerpts."""
     scope = f"{request.role} {request.details}"
@@ -154,32 +185,40 @@ def build_graph(model, jobs=search_jobs):
             SearchPlan,
             "Plan an Adzuna search. Give 1-3 distinct title variants, most specific first. "
             "Use a 30-day lookback and target 30 relevant ads unless requested otherwise. "
-            "Use concise job titles. Pass location separately from the title query.",
+            "Propose alternative names for the same occupation, e.g. Software Developer "
+            "for Software Engineer or BI Analyst for Data Analyst. Exclude adjacent jobs "
+            "with different duties. Avoid repeating the original title or adding qualifiers. "
+            "Use titles without seniority. Exclude locations, countries, "
+            "and work modes from titles because the API filters geography separately.",
             state["request"].model_dump(),
         )
+        strategy.titles = search_titles(state["request"], strategy.titles)
         return {"plan": strategy}
 
     def search(state: State):
         request, plan = state["request"], state["plan"]
         history = state.get("searches", [])
-        context = {"request": request.model_dump(), "plan": plan.model_dump(),
+        used = {item["query"] for item in history}
+        available = [title for title in plan.titles if title not in used]
+        if not available:
+            return {"warnings": ["No distinct searches remain. Returning the available sample."]}
+        context = {"request": request.model_dump(), "plan": plan.model_dump(), "available": available,
                    "previous": history, "relevant_count": len(state.get("postings", []))}
         response = model.bind_tools([jobs], tool_choice=jobs.name).invoke([
-            ("system", "Call search_jobs exactly once. Choose the best title and lookback from "
-             "the plan. On retries broaden the query using a different title or wider dates "
-             "up to 90 days, respecting explicit user constraints. Never change location or "
-             "country. Never repeat a previous search."),
+            ("system", "Call search_jobs once. Start with the first available title. "
+             "On retries choose the best unused available title for the requested role. "
+             "Use the exact title, planned days and requested location and country."),
             ("human", json.dumps(context)),
         ])
         if len(response.tool_calls) != 1 or response.tool_calls[0]["name"] != jobs.name:
             raise ValueError("Expected a single jobs tool call.")
         args = jobs.args_schema.model_validate(response.tool_calls[0]["args"]).model_dump()
-        args.update(location=request.location, country=request.country.lower())
-        args["limit"] = min(100, plan.target + 15)
-        if not args["query"].strip() or not 1 <= args["days"] <= 90:
-            raise ValueError("Invalid search parameters.")
-        if args in history:
-            return {"warnings": ["The model repeated a query. Returning the available sample."]}
+        query = args["query"].strip()
+        if not history or query not in available:
+            query = available[0]
+        remaining = plan.target - len(state.get("postings", []))
+        args.update(query=query, location=request.location, country=request.country.lower(),
+                    days=plan.days, limit=min(100, remaining + 15))
         try:
             rows = jobs.invoke(args)
         except SearchError as error:

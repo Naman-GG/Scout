@@ -62,6 +62,25 @@ def test_clear(monkeypatch):
     assert not result["warnings"]
 
 
+def test_search_scope_and_alternatives():
+    from scout.graph import Request, search_titles
+
+    request = Request(role="Data Analyst", location="Bangalore", country="in", details="", questions=[])
+    proposals = ["Data Engineer", "Business Analyst", "Data Analyst Bangalore",
+                 "Remote BI Analyst", "BI Analyst", "bi analyst", "Data Analyst Reporting"]
+    assert search_titles(request, proposals) == ["Data Analyst", "BI Analyst"]
+
+
+def test_level_first_then_broader_titles():
+    from scout.graph import Request, search_titles
+
+    request = Request(role="Software Engineer", location="Austin", country="us",
+                      details="Mid-level, any work mode", questions=[])
+    assert search_titles(request, ["Software Engineer", "Software Developer"]) == [
+        "Mid Level Software Engineer", "Software Engineer", "Software Developer"
+    ]
+
+
 def test_generic_role_pauses_even_when_model_skips_questions(monkeypatch):
     graph, calls = workflow(monkeypatch)
     result = graph.invoke({"original": "Engineer, Texas"}, CONFIG)
