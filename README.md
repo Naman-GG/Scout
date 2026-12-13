@@ -111,9 +111,75 @@ The output lists exclusions and stores each usable annual range by posting ID.
   inclusive linear interpolation. One observation yields a median only.
   Without comparable observations all three figures are null.
 
+## Adzuna response and normalization
+
+The [Adzuna search endpoint](https://developer.adzuna.com/docs/search) returns
+a page of results. This Austin sample shows one result with a shortened
+description and redirect URL. Tracking and internal class fields are omitted.
+
+```json
+{
+  "count": 2541,
+  "mean": 156506.32,
+  "results": [
+    {
+      "id": "5994772344",
+      "title": "Architect Software Engineer",
+      "company": {"display_name": "Housecall Pro"},
+      "location": {
+        "display_name": "Bee Cave, Travis County",
+        "area": ["US", "Texas", "Travis County", "Bee Cave"]
+      },
+      "category": {"tag": "it-jobs", "label": "IT Jobs"},
+      "description": "Help us build solutions that build better liv…",
+      "created": "2026-12-08T11:16:01Z",
+      "contract_time": "full_time",
+      "salary_min": 178099.8,
+      "salary_max": 178099.8,
+      "salary_is_predicted": "1",
+      "latitude": 30.320233,
+      "longitude": -97.865683,
+      "redirect_url": "https://www.adzuna.com/land/ad/5994772344"
+    }
+  ]
+}
+```
+
+`scout/jobs.py` prefixes the ID with the country (`us/5994772344`),
+flattens company and location to display names, maps redirect_url to url
+and parses the prediction flag as a boolean. Salary fields can be absent.
+Scout keeps title, creation time and the supplied snippet. It drops the page
+aggregates, category, contract time, coordinates and location hierarchy.
+
 ## Skills
 
-Groq reads batches of up to 12 titles and description excerpts (500 characters).
+Adzuna supplies the sample. After screening, Scout checks configured public
+employer boards for longer descriptions. No extra credentials are required.
+
+| Provider | Configured employers | Location check |
+| --- | --- | --- |
+| SmartRecruiters | Eurofins, Smiths Group including Smiths Detection | City and country |
+| [Greenhouse](https://docs.greenhouse.io/job-board.html) | Stripe, MiQ, Self Financial, Sustainment | Explicit Bangalore/Bengaluru and Austin location mappings, including city-only labels |
+| [Lever](https://github.com/lever/postings-api) | Fam, Paytm | City and country code |
+
+Scout caches board pages within a run. SmartRecruiters receives city and
+country. Greenhouse and Lever receive board requests with public listing IDs
+or pagination parameters. A match requires a unique normalized title in the
+same mapped location and a long contiguous excerpt match. Unknown boards,
+failed requests, ambiguous listings and incomplete pagination fall back to
+Adzuna. SmartRecruiters and Lever have a five-page budget per lookup.
+The original ad stays intact. Extra text and provider live in
+`postings[].enrichment` and evidence records the provider API URL.
+Distinct listings can share the same description. Coverage measures the
+presence of detected skills, not the accuracy of each match or skill.
+
+Groq reads batches of up to 12 titles and Adzuna excerpts (500 characters).
+A separate pass reads up to 2,400 characters per matched listing in groups
+of three, prioritizing qualifications and skills. Additional skills are merged
+with successful baseline results. Supplemental failures preserve baseline
+skills. See `analysis.skills.enriched_ids`, `enrichment_failed_ids` and
+`with_skills` for coverage. Divide `with_skills` by all accepted ads to measure
+the fraction with at least one detected skill.
 Scout checks literal mentions, supplements named technologies with a local
 vocabulary, normalizes aliases such as Postgres and PostgreSQL, and counts
 each skill once per primary posting. The percentages in `analysis.skills` use
@@ -138,5 +204,5 @@ requirements, and employer context can still lead to false positives.
 uv run pytest -q
 ```
 
-Tests simulate Groq and Adzuna HTTP responses and need no credentials.
+Tests simulate Groq, Adzuna and employer board HTTP responses and need no credentials.
 Live searches send hiring inputs and job excerpts to Groq and search terms to Adzuna.
