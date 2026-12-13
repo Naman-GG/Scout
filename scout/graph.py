@@ -17,6 +17,7 @@ from .analysis import (
 from .compensation import CURRENCIES, analyze_compensation
 from .dedup import unique
 from .demand import analyze_demand
+from .discovery import discover
 from .enrichment import enrich_postings
 from .jobs import SearchError, search_jobs
 from .skills import analyze_skills
@@ -53,6 +54,7 @@ class State(TypedDict, total=False):
     plan: SearchPlan
     searches: list[dict]
     candidates: list[dict]
+    board_failures: list[str]
     screened: int
     postings: list[dict]
     relevance_counts: dict[str, int]
@@ -82,7 +84,9 @@ def search_route(state: State):
 
 def finish(state: State):
     warnings = list(state.get("warnings", []))
-    if not warnings and len(state["postings"]) < state["plan"].target:
+    if state.get("board_failures"):
+        warnings.append("Unavailable employer boards: " + ", ".join(state["board_failures"]))
+    if not state.get("warnings") and len(state["postings"]) < state["plan"].target:
         warnings.append("Below the search target after two expansions. Treat results as a limited sample.")
     confirmed = sum(ad["relevance"] == "confirmed" for ad in state["postings"])
     probable = len(state["postings"]) - confirmed
@@ -174,7 +178,16 @@ def title_conflicts(request: Request, title: str) -> bool:
     return bool(re.search(training, title, re.I) and not re.search(training, scope, re.I))
 
 
-def build_graph(model, jobs=search_jobs):
+def screening_excerpt(ad):
+    text = ad["description"]
+    if ad.get("provider"):
+        role = re.search(r"(?im)^ *(?:about the role|what you['’]ll do|responsibilities)\b", text)
+        if role:
+            text = text[role.start():]
+    return text[:240]
+
+
+def build_graph(model, jobs=search_jobs, discovery=discover):
     def structured(schema, instruction, data):
         return model.with_structured_output(schema, method="json_schema", strict=True).invoke([
             ("system", instruction),
@@ -250,14 +263,20 @@ def build_graph(model, jobs=search_jobs):
         remaining = plan.target - len(state.get("postings", []))
         args.update(query=query, location=request.location, country=request.country.lower(),
                     days=plan.days, limit=min(100, remaining + 15))
+        direct, updates = [], {}
+        if not history:
+            direct, failures = discovery([request.role, *plan.titles], request.location,
+                                         request.country.lower(), plan.days)
+            updates["board_failures"] = failures
         try:
             rows = jobs.invoke(args)
         except SearchError as error:
-            if not history:
+            if not history and not direct:
                 raise
-            return {"warnings": [f"{error} Returning the available sample."]}
-        candidates = unique(state.get("candidates", []) + rows)
-        return {"searches": [*history, args], "candidates": candidates}
+            updates["warnings"] = [f"{error} Returning the available sample."]
+            rows = []
+        candidates = unique(state.get("candidates", []) + direct + rows)
+        return {**updates, "searches": [*history, args], "candidates": candidates}
 
     def filter_jobs(state: State):
         old_count = state.get("screened", 0)
@@ -272,7 +291,7 @@ def build_graph(model, jobs=search_jobs):
         for offset in range(0, len(eligible), 45):
             batch = eligible[offset:offset + 45]
             ads = [{"index": i, "title": ad["title"], "location": ad["location"],
-                    "excerpt": ad["description"][:240]} for i, ad in enumerate(batch)]
+                    "excerpt": screening_excerpt(ad)} for i, ad in enumerate(batch)]
             result = structured(
                 Matches,
                 "Classify each ad by its primary paid work. Return zero-based indices of "

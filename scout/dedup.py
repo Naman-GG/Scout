@@ -29,6 +29,8 @@ def place_matches(left: dict, right: dict) -> bool:
         return False
     # Allow a neighbourhood followed by the other ad's city, but never
     # merge two cities just because they share a county or state.
+    if (left.get("provider") or right.get("provider")) and a[0] == b[0]:
+        return left["id"].split("/")[0] == right["id"].split("/")[0]
     if a == b or a[0] in b[1:2] or b[0] in a[1:2]:
         return True
     if len(a) < 2 or a[1:] != b[1:]:
@@ -68,6 +70,12 @@ def same_ad(left: dict, right: dict) -> bool:
         return True
     if min(len(x), len(y)) < 160:
         return False
+    # An aggregator excerpt can be much shorter than the original listing.
+    if company == other and bool(left.get("provider")) != bool(right.get("provider")):
+        full, excerpt = (x, y) if left.get("provider") else (y, x)
+        prefix = excerpt.removeprefix("job description ").split()[:-1]
+        if len(prefix) >= 50 and full.split()[:len(prefix)] == prefix:
+            return True
     similarity = ratio(x, y)
     if company == other:
         return similarity >= 94
