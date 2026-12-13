@@ -1,9 +1,8 @@
 # Talent Market Scout
 
-Day 1 covers hiring intake, clarification and retrieval. The CLI prints a JSON search
+Scout covers hiring intake, clarification, retrieval and evidence preparation. The CLI prints a JSON search
 result containing the interpreted request, clarification history, search plan,
-queries, screened count, matching postings and warnings. Market statistics and
-client briefs are planned for Day 2.
+queries, screened count, matching postings, warnings and an evidence index.
 
 ## Local setup
 
@@ -58,6 +57,24 @@ High for confirmed matches only. This conservative rule captures uncertainty
 in sample selection. Individual findings still need their own evidence checks.
 A failed expansion keeps previously screened results with a warning.
 Transient HTTP retries are separate from search expansions.
+
+## Evidence and analysis
+
+After screening, `analysis.evidence` indexes each accepted posting by its primary
+ID. Join that ID to `postings` for the original text and salary bounds. Duplicate
+IDs and URLs stay attached to their primary posting. Dates with time zones are
+converted to UTC. Missing or unparseable dates remain unknown.
+
+The pay source is `reported` when Adzuna explicitly marks a usable pay value
+as non-predicted. Other states are `predicted`, `unknown` (flag absent),
+`invalid` and `missing`. Currency and pay period still need verification.
+Skills remain null until extraction runs. An empty skill list means extraction
+found no skills.
+
+`analysis.findings` starts empty. The finding schema covers demand, compensation
+and skills, with a metric, value, unit, confidence, rationale and supporting
+primary IDs. Each ID counts once per finding. Market calculations and the
+client brief are still pending.
 
 ## Known limitations
 

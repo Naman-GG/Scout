@@ -1,4 +1,4 @@
-"""Day 1 workflow from hiring request to relevant, unique postings."""
+"""Hiring request, search, screening and evidence preparation."""
 import json
 import re
 from typing import TypedDict
@@ -9,6 +9,7 @@ from langgraph.graph import END, START, StateGraph
 from langgraph.types import interrupt
 from pydantic import BaseModel, Field
 
+from .analysis import Evidence, Finding, MarketAnalysis, Source
 from .dedup import unique
 from .jobs import SearchError, search_jobs
 
@@ -48,6 +49,7 @@ class State(TypedDict, total=False):
     postings: list[dict]
     relevance_counts: dict[str, int]
     relevance_confidence_cap: str
+    analysis: MarketAnalysis
     warnings: list[str]
 
 
@@ -91,6 +93,10 @@ def finish(state: State):
         "relevance_counts": {"confirmed": confirmed, "probable": probable, "rejected": rejected},
         "relevance_confidence_cap": cap,
     }
+
+
+def prepare_evidence(state: State):
+    return {"analysis": MarketAnalysis.from_postings(state["postings"])}
 
 
 def mid_level_only(request: Request) -> bool:
@@ -280,6 +286,7 @@ def build_graph(model, jobs=search_jobs):
     graph.add_node("broaden", search)
     graph.add_node("filter", filter_jobs)
     graph.add_node("finish", finish)
+    graph.add_node("prepare_evidence", prepare_evidence)
     graph.add_edge(START, "intake")
     graph.add_conditional_edges("intake", intake_route, ["clarify", "plan", "unresolved"])
     graph.add_edge("clarify", "intake")
@@ -288,6 +295,9 @@ def build_graph(model, jobs=search_jobs):
     graph.add_edge("search", "filter")
     graph.add_edge("broaden", "filter")
     graph.add_conditional_edges("filter", search_route, ["broaden", "finish"])
-    graph.add_edge("finish", END)
-    serializer = JsonPlusSerializer(allowed_msgpack_modules=[Request, SearchPlan])
+    graph.add_edge("finish", "prepare_evidence")
+    graph.add_edge("prepare_evidence", END)
+    serializer = JsonPlusSerializer(
+        allowed_msgpack_modules=[Request, SearchPlan, MarketAnalysis, Evidence, Source, Finding]
+    )
     return graph.compile(checkpointer=InMemorySaver(serde=serializer))

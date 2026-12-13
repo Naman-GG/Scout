@@ -59,6 +59,9 @@ def test_clear(monkeypatch):
     assert len(result["postings"]) == 1
     assert result["relevance_counts"] == {"confirmed": 1, "probable": 0, "rejected": 0}
     assert result["relevance_confidence_cap"] == "High"
+    assert list(result["analysis"].evidence) == ["in/1"]
+    assert result["analysis"].evidence["in/1"].duplicates[0].id == "in/2"
+    assert graph.get_state(CONFIG).values["analysis"] == result["analysis"]
     assert not result["warnings"]
 
 
@@ -154,6 +157,12 @@ def test_title_conflicts_respect_request():
     assert not title_conflicts(request, "Software Engineer - AI Trainer")
 
 
+def engineering_ad(posting_id, title):
+    return dict(id=posting_id, title=title, company="Example", location="Austin",
+                description="Build APIs", url="", created=None, salary_min=None,
+                salary_max=None, salary_is_predicted=None)
+
+
 def test_probable_counts_toward_target_and_conflict_is_rejected(monkeypatch):
     from scout.graph import Request, SearchPlan
 
@@ -161,14 +170,15 @@ def test_probable_counts_toward_target_and_conflict_is_rejected(monkeypatch):
     request = Request(role="Software Engineer", location="Austin", country="us",
                       details="Mid-level", questions=[])
     state = dict(request=request, plan=SearchPlan(titles=["Software Engineer"], days=30, target=1),
-                 candidates=[dict(title="Software Engineer II", location="Austin", description="Build APIs"),
-                             dict(title="Senior Software Engineer", location="Austin", description="Build APIs")],
+                 candidates=[engineering_ad("us/1", "Software Engineer II"),
+                             engineering_ad("us/2", "Senior Software Engineer")],
                  searches=[{}])
     config = graph.update_state(CONFIG, state, as_node="search")
     result = graph.invoke(None, config)
     assert result["postings"] == [dict(state["candidates"][0], relevance="probable")]
     assert result["relevance_counts"] == {"confirmed": 0, "probable": 1, "rejected": 1}
     assert result["relevance_confidence_cap"] == "Low"
+    assert list(result["analysis"].evidence) == ["us/1"]
     assert result["warnings"] and not calls
 
 
@@ -176,8 +186,8 @@ def test_mixed_sample_preserves_earlier_matches(monkeypatch):
     from scout.graph import Request, SearchPlan
 
     graph, calls = workflow(monkeypatch)
-    first = dict(title="Mid-level Software Engineer", location="Austin", description="Build APIs")
-    second = dict(first, title="Software Engineer")
+    first = engineering_ad("us/1", "Mid-level Software Engineer")
+    second = engineering_ad("us/2", "Software Engineer")
     state = dict(
         request=Request(role="Software Engineer", location="Austin", country="us",
                         details="Mid-level", questions=[]),

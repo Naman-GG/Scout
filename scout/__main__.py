@@ -36,7 +36,7 @@ def main():
         result = graph.invoke(Command(resume=input().strip()), config)
     result.pop("candidates", None)
     result["count"] = len(result.get("postings", []))
-    print(json.dumps(result, default=lambda obj: obj.model_dump(), ensure_ascii=False, indent=2))
+    print(json.dumps(result, default=lambda obj: obj.model_dump(mode="json"), ensure_ascii=False, indent=2))
     return 0 if "plan" in result else 1
 
 
