@@ -1,0 +1,118 @@
+"""Traceable inputs and findings for a single market analysis run."""
+from datetime import datetime, timezone
+from math import isfinite
+from typing import Literal, Self
+
+from pydantic import BaseModel, ConfigDict, Field, computed_field, model_validator
+
+from .jobs import Posting
+
+
+class Source(BaseModel):
+    id: str = Field(min_length=1)
+    url: str
+
+
+class ScreenedPosting(Posting):
+    id: str = Field(min_length=1)
+    relevance: Literal["confirmed", "probable"]
+    duplicates: list[Source] = Field(default_factory=list)
+
+
+PaySource = Literal["missing", "invalid", "predicted", "reported", "unknown"]
+
+
+class Evidence(BaseModel):
+    """The map key links to the original ad, including its raw pay and text."""
+
+    url: str
+    duplicates: list[Source]
+    relevance: Literal["confirmed", "probable"]
+    employer: str | None
+    posted_at: datetime | None
+    pay_source: PaySource
+    # None means extraction has not run. An empty list means no skills were found.
+    skills: list[str] | None = None
+
+    @classmethod
+    def from_posting(cls, ad: ScreenedPosting) -> Self:
+        posted_at = None
+        if ad.created:
+            try:
+                date = datetime.fromisoformat(ad.created)
+                if date.tzinfo is not None:
+                    posted_at = date.astimezone(timezone.utc)
+            except (ValueError, OverflowError):
+                pass
+        return cls(
+            url=ad.url, duplicates=ad.duplicates, relevance=ad.relevance,
+            employer=ad.company.strip() or None, posted_at=posted_at,
+            pay_source=pay_source(ad),
+        )
+
+
+def pay_source(ad: Posting) -> PaySource:
+    bounds = [value for value in (ad.salary_min, ad.salary_max) if value is not None]
+    if not bounds:
+        return "missing"
+    if any(not isfinite(value) or value <= 0 for value in bounds) or bounds[0] > bounds[-1]:
+        return "invalid"
+    if ad.salary_is_predicted is None:
+        return "unknown"
+    return "predicted" if ad.salary_is_predicted else "reported"
+
+
+class Finding(BaseModel):
+    """One metric with an explicit set of supporting primary postings."""
+
+    model_config = ConfigDict(allow_inf_nan=False)
+    dimension: Literal["demand", "compensation", "skills"]
+    metric: str = Field(min_length=1)
+    value: float
+    unit: str = Field(min_length=1)
+    posting_ids: list[str] = Field(min_length=1)
+    confidence: Literal["High", "Medium", "Low"]
+    rationale: str = Field(min_length=1)
+
+    @computed_field
+    @property
+    def supporting_count(self) -> int:
+        return len(self.posting_ids)
+
+    @model_validator(mode="after")
+    def validate_support(self) -> Self:
+        if len(set(self.posting_ids)) != len(self.posting_ids):
+            raise ValueError("A posting can support a finding only once.")
+        if self.unit == "postings" and self.value != len(self.posting_ids):
+            raise ValueError("Posting count must match the supporting IDs.")
+        return self
+
+
+class MarketAnalysis(BaseModel):
+    evidence: dict[str, Evidence]
+    findings: list[Finding] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def validate_sources(self) -> Self:
+        seen = set(self.evidence)
+        for primary, evidence in self.evidence.items():
+            if not primary.strip():
+                raise ValueError("A primary posting needs a source ID.")
+            for duplicate in evidence.duplicates:
+                if duplicate.id in seen:
+                    raise ValueError("A source ID cannot appear in multiple postings.")
+                seen.add(duplicate.id)
+        for finding in self.findings:
+            if not set(finding.posting_ids).issubset(self.evidence):
+                raise ValueError("Findings must cite accepted primary postings.")
+        return self
+
+    @classmethod
+    def from_postings(cls, rows: list[dict]) -> Self:
+        evidence = {}
+        for row in rows:
+            ad = ScreenedPosting.model_validate(row)
+            if ad.id in evidence:
+                raise ValueError("Repeated primary posting ID.")
+            evidence[ad.id] = Evidence.from_posting(ad)
+        return cls(evidence=evidence)
