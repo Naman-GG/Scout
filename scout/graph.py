@@ -10,7 +10,11 @@ from langgraph.graph import END, START, StateGraph
 from langgraph.types import interrupt
 from pydantic import BaseModel, Field
 
-from .analysis import DemandSummary, Evidence, Finding, MarketAnalysis, Source
+from .analysis import (
+    CompensationSummary, DemandSummary, Evidence, Finding, MarketAnalysis,
+    PayObservation, Source,
+)
+from .compensation import CURRENCIES, analyze_compensation
 from .dedup import unique
 from .demand import analyze_demand
 from .jobs import SearchError, search_jobs
@@ -109,6 +113,14 @@ def demand(state: State):
     return {"analysis": analyze_demand(state["analysis"], datetime.fromisoformat(state["as_of"]))}
 
 
+def compensation(state: State):
+    request = state["request"]
+    currency = next((word for word in re.findall(r"\b[A-Z]{3}\b", request.details)
+                     if word in CURRENCIES.values()), None)
+    result = analyze_compensation(state["analysis"], state["postings"], request.country, currency)
+    return {"analysis": result}
+
+
 def mid_level_only(request: Request) -> bool:
     scope = f"{request.role} {request.details}"
     return bool(re.search(r"\bmid[- ]?level\b", scope, re.I) and not re.search(
@@ -175,7 +187,8 @@ def build_graph(model, jobs=search_jobs):
             "an answer naming software engineering. Do not leave role as 'Engineer' when "
             "the discipline is known. Use the clarified city. Ask only about unresolved fields. "
             "Preserve explicitly provided seniority, skills, "
-            "work mode, currency and constraints in details. Location is the city or region for "
+            "work mode, currency (uppercase ISO code if requested) and constraints in details. "
+            "Location is the city or region for "
             "Adzuna. Country is a lowercase two-letter code (UK uses gb). Ask 1-3 targeted "
             "questions only if role or geography remains ambiguous. Engineer, Texas needs "
             "discipline and geographic scope. Data Analyst, Bangalore is clear. For clear "
@@ -298,6 +311,7 @@ def build_graph(model, jobs=search_jobs):
     graph.add_node("finish", finish)
     graph.add_node("prepare_evidence", prepare_evidence)
     graph.add_node("demand", demand)
+    graph.add_node("compensation", compensation)
     graph.add_edge(START, "intake")
     graph.add_conditional_edges("intake", intake_route, ["clarify", "plan", "unresolved"])
     graph.add_edge("clarify", "intake")
@@ -308,8 +322,10 @@ def build_graph(model, jobs=search_jobs):
     graph.add_conditional_edges("filter", search_route, ["broaden", "finish"])
     graph.add_edge("finish", "prepare_evidence")
     graph.add_edge("prepare_evidence", "demand")
-    graph.add_edge("demand", END)
+    graph.add_edge("demand", "compensation")
+    graph.add_edge("compensation", END)
     serializer = JsonPlusSerializer(
-        allowed_msgpack_modules=[Request, SearchPlan, MarketAnalysis, Evidence, Source, Finding, DemandSummary]
+        allowed_msgpack_modules=[Request, SearchPlan, MarketAnalysis, Evidence, Source, Finding,
+                                 DemandSummary, CompensationSummary, PayObservation]
     )
     return graph.compile(checkpointer=InMemorySaver(serde=serializer))

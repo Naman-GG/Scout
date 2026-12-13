@@ -2,7 +2,7 @@
 from collections import defaultdict
 from datetime import datetime, timedelta, timezone
 
-from .analysis import DemandSummary, Finding, MarketAnalysis
+from .analysis import DemandSummary, Finding, MarketAnalysis, confidence_for
 from .dedup import employer
 
 
@@ -48,23 +48,16 @@ def analyze_demand(analysis: MarketAnalysis, as_of: datetime) -> MarketAnalysis:
 
     # Recomputing a checkpoint replaces demand findings while preserving other dimensions.
     findings = [item for item in analysis.findings if item.dimension != "demand"]
-    all_confirmed = all(ad.relevance == "confirmed" for ad in evidence.values())
 
     def record(metric: str, ids: list[str], *, employers: bool = False):
         if not ids:
             return
         confirmed = sum(evidence[key].relevance == "confirmed" for key in ids)
-        if len(ids) < 15 or confirmed * 2 < len(ids):
-            confidence = "Low"
-        elif len(ids) >= 50 and all_confirmed:
-            confidence = "High"
-        else:
-            confidence = "Medium"
         findings.append(Finding(
             dimension="demand", metric=metric,
             value=len(groups) if employers else len(ids),
             unit="employers" if employers else "postings",
-            posting_ids=ids, confidence=confidence,
+            posting_ids=ids, confidence=confidence_for(evidence, ids),
             rationale=f"{len(ids)} supporting ads in this sample, including "
                       f"{confirmed} confirmed and {len(ids) - confirmed} probable matches.",
         ))
@@ -75,4 +68,4 @@ def analyze_demand(analysis: MarketAnalysis, as_of: datetime) -> MarketAnalysis:
         record(f"posted_within_{days}d", ids)
     for name in leaders:
         record(f"employer:{names[name]}", groups[name])
-    return MarketAnalysis(evidence=evidence, demand=summary, findings=findings)
+    return MarketAnalysis(**{**analysis.model_dump(), "demand": summary, "findings": findings})

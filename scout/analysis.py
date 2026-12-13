@@ -99,14 +99,41 @@ class DemandSummary(BaseModel):
     missing_employer_ids: list[str]
 
 
+class PayObservation(BaseModel):
+    annual_min: float = Field(gt=0, allow_inf_nan=False)
+    annual_max: float = Field(gt=0, allow_inf_nan=False)
+    source: Literal["description", "reported"]
+    original_period: Literal["hour", "week", "month", "year"]
+    quote: str | None = None
+
+
+class CompensationSummary(BaseModel):
+    currency: str | None
+    period: Literal["year"] = "year"
+    observations: dict[str, PayObservation]
+    excluded: dict[str, str]
+    disclosed_count: int
+    disclosure_pct: float | None
+    median: float | None
+    p25: float | None
+    p75: float | None
+    assumptions: list[str]
+
+
 class MarketAnalysis(BaseModel):
     evidence: dict[str, Evidence]
     demand: DemandSummary | None = None
+    compensation: CompensationSummary | None = None
     findings: list[Finding] = Field(default_factory=list)
 
     @model_validator(mode="after")
     def validate_sources(self) -> Self:
         seen = set(self.evidence)
+        if self.compensation:
+            used = set(self.compensation.observations)
+            excluded = set(self.compensation.excluded)
+            if used & excluded or used | excluded != seen:
+                raise ValueError("Each posting needs exactly one pay outcome.")
         if self.demand:
             if self.demand.relevant_postings != len(self.evidence):
                 raise ValueError("Demand volume must equal the accepted sample size.")
@@ -135,3 +162,12 @@ class MarketAnalysis(BaseModel):
                 raise ValueError("Repeated primary posting ID.")
             evidence[ad.id] = Evidence.from_posting(ad)
         return cls(evidence=evidence)
+
+
+def confidence_for(evidence: dict[str, Evidence], ids: list[str]) -> Literal["High", "Medium", "Low"]:
+    confirmed = sum(evidence[key].relevance == "confirmed" for key in ids)
+    if len(ids) < 15 or confirmed * 2 < len(ids):
+        return "Low"
+    if len(ids) >= 50 and all(ad.relevance == "confirmed" for ad in evidence.values()):
+        return "High"
+    return "Medium"
