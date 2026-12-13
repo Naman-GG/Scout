@@ -96,6 +96,10 @@ def finish(state: State):
         cap = "Low"
     elif probable:
         cap = "Medium"
+    direct = [ad for ad in state["postings"] if ad.get("provider")]
+    if len(direct) > 1 and len({ad["company"] for ad in direct}) == 1:
+        warnings.append(f"All {len(direct)} direct board results come from {direct[0]['company']}. "
+                        "Employer frequencies may be skewed.")
     if probable:
         warnings.append(
             f"{probable} of {len(state['postings'])} included ads lack evidence for at least "

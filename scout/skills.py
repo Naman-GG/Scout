@@ -101,10 +101,10 @@ def extract_batch(extractor, texts):
 def additional_text(enrichment):
     # Qualifications first, then the requirements portion of long descriptions.
     body = enrichment["description"]
-    qualifications = enrichment["qualifications"][:1400]
+    qualifications = enrichment.get("qualifications", "")[:1400]
     budget = 2400 - len(qualifications)
     if len(body) > budget:
-        header = re.search(r"\b(?:technical skills|qualifications|job requirements|must[- ]haves?|key skills|required skills)\b",
+        header = re.search(r"\b(?:technical skills|qualifications|what you['’]ll bring|job requirements|must[- ]haves?|key skills|required skills)\b",
                            body, re.I)
         start = min(header.start(), len(body) - budget) if header else len(body) - budget
         body = body[start:start + budget]
@@ -121,10 +121,12 @@ def analyze_skills(analysis: MarketAnalysis, postings: list[dict], model) -> Mar
             evidence[batch[i]["id"]].skills = skills
 
     enriched = [p for p in postings if p.get("enrichment")]
+    extended = enriched + [p for p in postings if p.get("provider") and
+                           not p.get("enrichment") and len(p["description"]) > 500]
     extra_failed = []
-    for start in range(0, len(enriched), 3):
-        batch = enriched[start:start + 3]
-        extra = extract_batch(extractor, [additional_text(p["enrichment"]) for p in batch])
+    for start in range(0, len(extended), 3):
+        batch = extended[start:start + 3]
+        extra = extract_batch(extractor, [additional_text(p.get("enrichment") or p) for p in batch])
         for i, posting in enumerate(batch):
             ad = evidence[posting["id"]]
             if i not in extra:
