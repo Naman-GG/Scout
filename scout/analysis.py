@@ -14,6 +14,7 @@ class Source(BaseModel):
 
 
 class Enrichment(BaseModel):
+    provider: Literal["greenhouse", "lever", "smartrecruiters"] = "smartrecruiters"
     url: str
     description: str
     qualifications: str
@@ -109,6 +110,9 @@ class DemandSummary(BaseModel):
 
 
 class SkillSummary(BaseModel):
+    enriched_ids: list[str] = Field(default_factory=list)
+    enrichment_failed_ids: list[str] = Field(default_factory=list)
+    with_skills: int = 0
     analyzed: int
     counts: dict[str, int]
     percentages: dict[str, float]

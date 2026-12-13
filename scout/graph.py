@@ -307,6 +307,8 @@ def build_graph(model, jobs=search_jobs):
         warnings = list(state.get("warnings", []))
         if result.skills.failed_ids:
             warnings.append(f"Skill extraction incomplete for {len(result.skills.failed_ids)} ads.")
+        if result.skills.enrichment_failed_ids:
+            warnings.append(f"Additional skill extraction failed for {len(result.skills.enrichment_failed_ids)} ads.")
         return {"analysis": result, "warnings": warnings}
 
     graph = StateGraph(State)
