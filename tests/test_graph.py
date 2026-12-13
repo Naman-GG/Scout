@@ -61,6 +61,8 @@ def test_clear(monkeypatch):
     assert result["relevance_confidence_cap"] == "High"
     assert list(result["analysis"].evidence) == ["in/1"]
     assert result["analysis"].evidence["in/1"].duplicates[0].id == "in/2"
+    assert result["analysis"].demand.relevant_postings == 1
+    assert result["analysis"].demand.top_employers == {"Example": 1}
     assert graph.get_state(CONFIG).values["analysis"] == result["analysis"]
     assert not result["warnings"]
 

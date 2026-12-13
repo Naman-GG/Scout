@@ -1,8 +1,8 @@
 # Talent Market Scout
 
-Scout covers hiring intake, clarification, retrieval and evidence preparation. The CLI prints a JSON search
+Scout covers hiring intake, clarification, retrieval and demand analysis. The CLI prints a JSON search
 result containing the interpreted request, clarification history, search plan,
-queries, screened count, matching postings, warnings and an evidence index.
+queries, screened count, matching postings, warnings, evidence and demand findings.
 
 ## Local setup
 
@@ -71,10 +71,26 @@ as non-predicted. Other states are `predicted`, `unknown` (flag absent),
 Skills remain null until extraction runs. An empty skill list means extraction
 found no skills.
 
-`analysis.findings` starts empty. The finding schema covers demand, compensation
-and skills, with a metric, value, unit, confidence, rationale and supporting
-primary IDs. Each ID counts once per finding. Market calculations and the
-client brief are still pending.
+## Demand and volume
+
+`analysis.demand` describes the accepted sample. Each unique primary posting
+counts once. It ranks up to five employers by posting count, breaking ties
+alphabetically after normalizing punctuation, case and common legal suffixes.
+Missing employer names stay in the total and are excluded from employer counts.
+An advertiser can be a staffing agency, so these counts describe advertised
+roles and may differ from the number of employers actually hiring.
+
+The 7-, 14- and 30-day counts overlap. Each includes both endpoints of a
+rolling UTC window ending at `as_of`, recorded during evidence preparation.
+Missing and future dates are listed separately and excluded from all windows.
+Shorter search lookbacks can limit coverage of longer windows.
+
+`analysis.findings` links each nonzero metric to supporting primary IDs.
+Zero counts remain in the summary. Confidence describes how much evidence
+supports generalizing from the sample. Fewer than 15 supporting ads or a
+majority of probable matches yields Low. High requires at least 50 supporting
+ads and a fully confirmed sample. Other cases are Medium. These are heuristic
+thresholds. Compensation, skills and the client brief are still pending.
 
 ## Known limitations
 

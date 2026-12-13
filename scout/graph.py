@@ -1,6 +1,7 @@
-"""Hiring request, search, screening and evidence preparation."""
+"""Hiring request, search, screening and market analysis."""
 import json
 import re
+from datetime import datetime, timezone
 from typing import TypedDict
 
 from langgraph.checkpoint.memory import InMemorySaver
@@ -9,8 +10,9 @@ from langgraph.graph import END, START, StateGraph
 from langgraph.types import interrupt
 from pydantic import BaseModel, Field
 
-from .analysis import Evidence, Finding, MarketAnalysis, Source
+from .analysis import DemandSummary, Evidence, Finding, MarketAnalysis, Source
 from .dedup import unique
+from .demand import analyze_demand
 from .jobs import SearchError, search_jobs
 
 
@@ -50,6 +52,7 @@ class State(TypedDict, total=False):
     relevance_counts: dict[str, int]
     relevance_confidence_cap: str
     analysis: MarketAnalysis
+    as_of: str
     warnings: list[str]
 
 
@@ -96,7 +99,14 @@ def finish(state: State):
 
 
 def prepare_evidence(state: State):
-    return {"analysis": MarketAnalysis.from_postings(state["postings"])}
+    return {
+        "analysis": MarketAnalysis.from_postings(state["postings"]),
+        "as_of": state.get("as_of") or datetime.now(timezone.utc).isoformat(),
+    }
+
+
+def demand(state: State):
+    return {"analysis": analyze_demand(state["analysis"], datetime.fromisoformat(state["as_of"]))}
 
 
 def mid_level_only(request: Request) -> bool:
@@ -287,6 +297,7 @@ def build_graph(model, jobs=search_jobs):
     graph.add_node("filter", filter_jobs)
     graph.add_node("finish", finish)
     graph.add_node("prepare_evidence", prepare_evidence)
+    graph.add_node("demand", demand)
     graph.add_edge(START, "intake")
     graph.add_conditional_edges("intake", intake_route, ["clarify", "plan", "unresolved"])
     graph.add_edge("clarify", "intake")
@@ -296,8 +307,9 @@ def build_graph(model, jobs=search_jobs):
     graph.add_edge("broaden", "filter")
     graph.add_conditional_edges("filter", search_route, ["broaden", "finish"])
     graph.add_edge("finish", "prepare_evidence")
-    graph.add_edge("prepare_evidence", END)
+    graph.add_edge("prepare_evidence", "demand")
+    graph.add_edge("demand", END)
     serializer = JsonPlusSerializer(
-        allowed_msgpack_modules=[Request, SearchPlan, MarketAnalysis, Evidence, Source, Finding]
+        allowed_msgpack_modules=[Request, SearchPlan, MarketAnalysis, Evidence, Source, Finding, DemandSummary]
     )
     return graph.compile(checkpointer=InMemorySaver(serde=serializer))

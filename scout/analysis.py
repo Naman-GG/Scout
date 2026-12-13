@@ -3,7 +3,7 @@ from datetime import datetime, timezone
 from math import isfinite
 from typing import Literal, Self
 
-from pydantic import BaseModel, ConfigDict, Field, computed_field, model_validator
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, computed_field, model_validator
 
 from .jobs import Posting
 
@@ -88,13 +88,32 @@ class Finding(BaseModel):
         return self
 
 
+class DemandSummary(BaseModel):
+    as_of: AwareDatetime
+    relevant_postings: int
+    distinct_employers: int
+    top_employers: dict[str, int]
+    recent_postings: dict[str, int]
+    missing_date_ids: list[str]
+    future_date_ids: list[str]
+    missing_employer_ids: list[str]
+
+
 class MarketAnalysis(BaseModel):
     evidence: dict[str, Evidence]
+    demand: DemandSummary | None = None
     findings: list[Finding] = Field(default_factory=list)
 
     @model_validator(mode="after")
     def validate_sources(self) -> Self:
         seen = set(self.evidence)
+        if self.demand:
+            if self.demand.relevant_postings != len(self.evidence):
+                raise ValueError("Demand volume must equal the accepted sample size.")
+            for ids in (self.demand.missing_date_ids, self.demand.future_date_ids,
+                        self.demand.missing_employer_ids):
+                if not set(ids).issubset(self.evidence):
+                    raise ValueError("Demand exclusions must reference accepted postings.")
         for primary, evidence in self.evidence.items():
             if not primary.strip():
                 raise ValueError("A primary posting needs a source ID.")
