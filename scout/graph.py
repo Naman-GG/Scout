@@ -17,6 +17,7 @@ from .analysis import (
 from .compensation import CURRENCIES, analyze_compensation
 from .dedup import unique
 from .demand import analyze_demand
+from .enrichment import enrich_postings
 from .jobs import SearchError, search_jobs
 from .skills import analyze_skills
 
@@ -317,6 +318,7 @@ def build_graph(model, jobs=search_jobs):
     graph.add_node("broaden", search)
     graph.add_node("filter", filter_jobs)
     graph.add_node("finish", finish)
+    graph.add_node("enrich", lambda state: {"postings": enrich_postings(state["postings"])})
     graph.add_node("prepare_evidence", prepare_evidence)
     graph.add_node("demand", demand)
     graph.add_node("compensation", compensation)
@@ -329,7 +331,8 @@ def build_graph(model, jobs=search_jobs):
     graph.add_edge("search", "filter")
     graph.add_edge("broaden", "filter")
     graph.add_conditional_edges("filter", search_route, ["broaden", "finish"])
-    graph.add_edge("finish", "prepare_evidence")
+    graph.add_edge("finish", "enrich")
+    graph.add_edge("enrich", "prepare_evidence")
     graph.add_edge("prepare_evidence", "demand")
     graph.add_edge("demand", "compensation")
     graph.add_edge("compensation", "skills")

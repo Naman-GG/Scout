@@ -13,7 +13,14 @@ class Source(BaseModel):
     url: str
 
 
+class Enrichment(BaseModel):
+    url: str
+    description: str
+    qualifications: str
+
+
 class ScreenedPosting(Posting):
+    enrichment: Enrichment | None = None
     id: str = Field(min_length=1)
     relevance: Literal["confirmed", "probable"]
     duplicates: list[Source] = Field(default_factory=list)
@@ -30,6 +37,7 @@ class Evidence(BaseModel):
     relevance: Literal["confirmed", "probable"]
     employer: str | None
     posted_at: datetime | None
+    enrichment_url: str | None = None
     pay_source: PaySource
     # None means extraction has not run. An empty list means no skills were found.
     skills: list[str] | None = None
@@ -48,6 +56,7 @@ class Evidence(BaseModel):
             url=ad.url, duplicates=ad.duplicates, relevance=ad.relevance,
             employer=ad.company.strip() or None, posted_at=posted_at,
             pay_source=pay_source(ad),
+            enrichment_url=ad.enrichment.url if ad.enrichment else None,
         )
 
 
