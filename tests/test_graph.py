@@ -30,6 +30,8 @@ def workflow(monkeypatch, ambiguous=False, thin=False, vague=False):
                               details="", questions=["Which discipline?"] if ask else [])
                 if data["request"] == "Engineer, Texas" and not data["history"]:
                     answer.update(role="Engineer", location="Texas", country="us", questions=[])
+            elif "skill_ads" in data:
+                answer = {"rows": [{"index": ad["index"], "skills": ["SQL"]} for ad in data["skill_ads"]]}
             elif "ads" in data:
                 answer = {"indices": [0], "uncertain": []}
             else:
@@ -63,6 +65,8 @@ def test_clear(monkeypatch):
     assert result["analysis"].evidence["in/1"].duplicates[0].id == "in/2"
     assert result["analysis"].demand.relevant_postings == 1
     assert result["analysis"].demand.top_employers == {"Example": 1}
+    assert result["analysis"].compensation.median is None
+    assert result["analysis"].skills.counts == {"SQL": 1}
     assert graph.get_state(CONFIG).values["analysis"] == result["analysis"]
     assert not result["warnings"]
 

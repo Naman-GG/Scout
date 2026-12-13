@@ -12,12 +12,13 @@ from pydantic import BaseModel, Field
 
 from .analysis import (
     CompensationSummary, DemandSummary, Evidence, Finding, MarketAnalysis,
-    PayObservation, Source,
+    PayObservation, SkillSummary, Source,
 )
 from .compensation import CURRENCIES, analyze_compensation
 from .dedup import unique
 from .demand import analyze_demand
 from .jobs import SearchError, search_jobs
+from .skills import analyze_skills
 
 
 class Request(BaseModel):
@@ -300,6 +301,13 @@ def build_graph(model, jobs=search_jobs):
                 matches.append({**batch[i], "relevance": relevance})
         return {"postings": matches, "screened": len(rows)}
 
+    def skills(state: State):
+        result = analyze_skills(state["analysis"], state["postings"], model)
+        warnings = list(state.get("warnings", []))
+        if result.skills.failed_ids:
+            warnings.append(f"Skill extraction incomplete for {len(result.skills.failed_ids)} ads.")
+        return {"analysis": result, "warnings": warnings}
+
     graph = StateGraph(State)
     graph.add_node("intake", intake)
     graph.add_node("clarify", clarify)
@@ -312,6 +320,7 @@ def build_graph(model, jobs=search_jobs):
     graph.add_node("prepare_evidence", prepare_evidence)
     graph.add_node("demand", demand)
     graph.add_node("compensation", compensation)
+    graph.add_node("skills", skills)
     graph.add_edge(START, "intake")
     graph.add_conditional_edges("intake", intake_route, ["clarify", "plan", "unresolved"])
     graph.add_edge("clarify", "intake")
@@ -323,9 +332,10 @@ def build_graph(model, jobs=search_jobs):
     graph.add_edge("finish", "prepare_evidence")
     graph.add_edge("prepare_evidence", "demand")
     graph.add_edge("demand", "compensation")
-    graph.add_edge("compensation", END)
+    graph.add_edge("compensation", "skills")
+    graph.add_edge("skills", END)
     serializer = JsonPlusSerializer(
         allowed_msgpack_modules=[Request, SearchPlan, MarketAnalysis, Evidence, Source, Finding,
-                                 DemandSummary, CompensationSummary, PayObservation]
+                                 DemandSummary, CompensationSummary, PayObservation, SkillSummary]
     )
     return graph.compile(checkpointer=InMemorySaver(serde=serializer))

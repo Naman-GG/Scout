@@ -99,6 +99,13 @@ class DemandSummary(BaseModel):
     missing_employer_ids: list[str]
 
 
+class SkillSummary(BaseModel):
+    analyzed: int
+    counts: dict[str, int]
+    percentages: dict[str, float]
+    failed_ids: list[str]
+
+
 class PayObservation(BaseModel):
     annual_min: float = Field(gt=0, allow_inf_nan=False)
     annual_max: float = Field(gt=0, allow_inf_nan=False)
@@ -123,6 +130,7 @@ class CompensationSummary(BaseModel):
 class MarketAnalysis(BaseModel):
     evidence: dict[str, Evidence]
     demand: DemandSummary | None = None
+    skills: SkillSummary | None = None
     compensation: CompensationSummary | None = None
     findings: list[Finding] = Field(default_factory=list)
 
@@ -134,6 +142,10 @@ class MarketAnalysis(BaseModel):
             excluded = set(self.compensation.excluded)
             if used & excluded or used | excluded != seen:
                 raise ValueError("Each posting needs exactly one pay outcome.")
+        if self.skills:
+            failed = {key for key, ad in self.evidence.items() if ad.skills is None}
+            if set(self.skills.failed_ids) != failed or self.skills.analyzed != len(seen) - len(failed):
+                raise ValueError("Skill coverage must match the evidence.")
         if self.demand:
             if self.demand.relevant_postings != len(self.evidence):
                 raise ValueError("Demand volume must equal the accepted sample size.")
