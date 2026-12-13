@@ -1,8 +1,8 @@
 # Talent Market Scout
 
-Scout covers hiring intake, clarification, retrieval and demand analysis. The CLI prints a JSON search
+Scout covers hiring intake, clarification, retrieval, demand, compensation and skills. The CLI prints a JSON search
 result containing the interpreted request, clarification history, search plan,
-queries, screened count, matching postings, warnings, evidence and demand findings.
+queries, screened count, matching postings, warnings, evidence and market findings.
 
 ## Local setup
 
@@ -90,7 +90,37 @@ Zero counts remain in the summary. Confidence describes how much evidence
 supports generalizing from the sample. Fewer than 15 supporting ads or a
 majority of probable matches yields Low. High requires at least 50 supporting
 ads and a fully confirmed sample. Other cases are Medium. These are heuristic
-thresholds. Compensation, skills and the client brief are still pending.
+thresholds. The client brief is still pending.
+
+## Compensation
+
+`analysis.compensation` reports annual pay in one currency. It defaults to the
+search country's currency. The disclosure percentage uses all accepted ads as
+the denominator. An ad can disclose pay without providing a comparable range.
+The output lists exclusions and stores each usable annual range by posting ID.
+
+- Explicit currency and period in a description take precedence over API
+  estimates. The matched quote is preserved. Hourly, weekly and monthly rates
+  use 2,080 hours, 52 weeks and 12 months per year respectively.
+- Otherwise, non-predicted Adzuna ranges are assumed to be annual local pay.
+  One-sided ranges, unverified estimates and mismatched currencies are excluded
+  from the distribution. No currency conversion is performed. For USD, GBP,
+  EUR, CAD, AUD and INR, structured lower bounds below 1,000 without an
+  explicit period are flagged as ambiguous.
+- Each comparable posting contributes one range midpoint. Quartiles use
+  inclusive linear interpolation. One observation yields a median only.
+  Without comparable observations all three figures are null.
+
+## Skills
+
+Groq reads batches of up to 12 titles and description excerpts (500 characters).
+Scout checks literal mentions, supplements named technologies with a local
+vocabulary, normalizes aliases such as Postgres and PostgreSQL, and counts
+each skill once per primary posting. The percentages in `analysis.skills` use
+successfully analyzed ads, including those with no visible skills. Missing or
+failed rows remain null, with their IDs reported separately. Each finding
+links to the supporting ads. Short excerpts limit what can be inferred about
+requirements, and employer context can still lead to false positives.
 
 ## Known limitations
 
