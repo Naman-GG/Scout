@@ -28,8 +28,12 @@ def workflow(monkeypatch, ambiguous=False, thin=False, vague=False, discovery=la
                 ask = vague or (ambiguous and not data["history"])
                 answer = dict(role="Data Analyst", location="Bangalore", country="in",
                               details="", questions=["Which discipline?"] if ask else [])
-                if data["request"] == "Engineer, Texas" and not data["history"]:
-                    answer.update(role="Engineer", location="Texas", country="us", questions=[])
+                if data["request"] == "Engineer, Texas":
+                    if data["history"]:
+                        answer.update(role="Software Engineer", location="Austin", country="us",
+                                      details="Mid-level, any work mode", questions=[])
+                    else:
+                        answer.update(role="Engineer", location="Texas", country="us", questions=[])
             elif "skill_ads" in data:
                 answer = {"rows": [{"index": ad["index"], "skills": ["SQL"]} for ad in data["skill_ads"]]}
             elif "ads" in data:
@@ -46,6 +50,8 @@ def workflow(monkeypatch, ambiguous=False, thin=False, vague=False, discovery=la
         calls.append(params["what"])
         row = {"id": "1", "title": "Data Analyst", "company": {"display_name": "Example"},
                "location": {"display_name": "Bangalore"}, "description": "SQL required"}
+        if params["where"] == "Austin":
+            row.update(title="Mid-level Software Engineer", location={"display_name": "Austin"})
         return httpx.Response(200, json={"results": [row, dict(row, id="2")]})
 
     monkeypatch.setattr(httpx, "get", adzuna)
@@ -69,6 +75,15 @@ def test_clear(monkeypatch):
     assert result["analysis"].skills.counts == {"SQL": 1}
     assert graph.get_state(CONFIG).values["analysis"] == result["analysis"]
     assert not result["warnings"]
+    brief = result["brief"]
+    assert brief.run_notes.clarifications == []
+    assert brief.recommendations.salary_band is None
+    assert brief.recommendations.top_skills == ["SQL"]
+    assert graph.get_state(CONFIG).values["brief"] == brief
+    payload = json.loads(brief.model_dump_json())
+    assert all(item["supporting_count"] == len(item["posting_ids"]) for item in payload["insights"])
+    assert all(f"## {section}" in brief.to_markdown() for section in
+               ("Summary", "Insights", "Recommendations", "Hiring outlook", "Run notes"))
 
 
 def test_search_scope_and_alternatives():
@@ -97,6 +112,22 @@ def test_generic_role_pauses_even_when_model_skips_questions(monkeypatch):
     assert not calls
 
 
+def test_texas_brief_resumes_after_clarification(monkeypatch):
+    graph, calls = workflow(monkeypatch)
+    paused = graph.invoke({"original": "Engineer, Texas"}, CONFIG)
+    questions = list(paused["__interrupt__"][0].value)
+    assert len(questions) == 2 and not calls and "brief" not in paused
+    answer = "Mid-level software engineer in Austin, Texas, USA. Any work mode."
+    final = graph.invoke(Command(resume=answer), CONFIG)
+    brief = final["brief"]
+    assert brief.location == "Austin"
+    assert brief.role == "Software Engineer"
+    notes = brief.model_dump(mode="json")["run_notes"]
+    assert notes["clarifications"] == [{"questions": questions, "answer": answer}]
+    assert all(question in brief.to_markdown() for question in questions)
+    assert answer in brief.to_markdown()
+
+
 def test_resume_and_broaden(monkeypatch):
     graph, calls = workflow(monkeypatch, ambiguous=True, thin=True)
     result = graph.invoke({"original": "Analyst, Bangalore"}, CONFIG)
@@ -106,6 +137,11 @@ def test_resume_and_broaden(monkeypatch):
     assert result["original"] == "Analyst, Bangalore"
     assert len(calls) == 3 and len(result["postings"]) == 1
     assert result["warnings"]
+    brief = result["brief"]
+    assert brief.run_notes.clarifications[0].answer == "Data Analyst"
+    assert brief.run_notes.clarifications[0].questions == ["Which discipline?"]
+    assert brief.run_notes.search_attempts == 3
+    assert "Below the search target" in brief.to_markdown()
 
 
 def test_unresolved(monkeypatch):

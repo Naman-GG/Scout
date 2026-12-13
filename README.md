@@ -120,7 +120,31 @@ Zero counts remain in the summary. Confidence describes how much evidence
 supports generalizing from the sample. Fewer than 15 supporting ads or a
 majority of probable matches yields Low. High requires at least 50 supporting
 ads and a fully confirmed sample. Other cases are Medium. These are heuristic
-thresholds. The client brief is still pending.
+thresholds.
+
+## Market brief
+
+The final graph node builds a Pydantic brief from the analysed postings.
+The normal CLI JSON includes it under `brief`. To save the brief as standalone
+JSON and Markdown in one run, pass a directory.
+
+```sh
+uv run python -m scout "Data Analyst, Bangalore" --brief-out samples/bangalore
+uv run python -m scout "Engineer, Texas" --brief-out samples/texas
+```
+
+The brief uses the resolved title, the middle 50% of comparable annual pay
+ranges' midpoints when available, and the three most common extracted skills.
+Insights retain confidence, counts and evidence links. Run notes record
+clarifications, sample size, search limits and assumptions.
+
+Hiring outlook uses recent advertising activity as a proxy for competition.
+It defaults to Competitive unless there are at least 15 confirmed ads with
+usable dates and employer names covering at least 80% of the sample. In that
+sample, 25 or more confirmed ads from at least 10 employers in seven days
+trigger Hard to fill. Three or fewer ads from at most two employers trigger
+Favourable. These thresholds are heuristics. The outlook measures advertising
+competition and cannot estimate candidate supply or time to hire.
 
 ## Compensation
 

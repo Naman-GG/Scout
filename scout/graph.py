@@ -14,6 +14,7 @@ from .analysis import (
     CompensationSummary, DemandSummary, Evidence, Finding, MarketAnalysis,
     PayObservation, SkillSummary, Source,
 )
+from .brief import MarketBrief, RunNotes, build_brief
 from .compensation import CURRENCIES, analyze_compensation
 from .dedup import unique
 from .demand import analyze_demand
@@ -60,6 +61,7 @@ class State(TypedDict, total=False):
     relevance_counts: dict[str, int]
     relevance_confidence_cap: str
     analysis: MarketAnalysis
+    brief: MarketBrief
     as_of: str
     warnings: list[str]
 
@@ -129,6 +131,34 @@ def compensation(state: State):
                      if word in CURRENCIES.values()), None)
     result = analyze_compensation(state["analysis"], state["postings"], request.country, currency)
     return {"analysis": result}
+
+
+def write_brief(state: State):
+    analysis, request, plan = state["analysis"], state["request"], state["plan"]
+    assumptions = ["The sampled postings measure advertised demand and do not measure candidate supply."]
+    if analysis.compensation:
+        assumptions.extend(analysis.compensation.assumptions)
+    warnings = list(state.get("warnings", []))
+    if len(analysis.evidence) < plan.target and not any(
+        warning.startswith("Below the search target") for warning in warnings
+    ):
+        warnings.append(f"The sample fell short of the {plan.target}-posting target.")
+    if analysis.skills and analysis.skills.with_skills < len(analysis.evidence):
+        warnings.append(f"Skills were identified in {analysis.skills.with_skills} of "
+                        f"{len(analysis.evidence)} postings. Description coverage varies.")
+    return {"brief": build_brief(analysis, request.role, request.location, RunNotes(
+        original_request=state.get("original", f"{request.role}, {request.location}"),
+        resolved_details=request.details,
+        clarifications=state.get("history", []),
+        postings_screened=state["screened"],
+        postings_analysed=len(analysis.evidence),
+        confirmed_postings=state["relevance_counts"]["confirmed"],
+        search_attempts=len(state["searches"]),
+        lookback_days=plan.days,
+        target_postings=plan.target,
+        assumptions=assumptions,
+        warnings=warnings,
+    ))}
 
 
 def mid_level_only(request: Request) -> bool:
@@ -348,6 +378,7 @@ def build_graph(model, jobs=search_jobs, discovery=discover):
     graph.add_node("demand", demand)
     graph.add_node("compensation", compensation)
     graph.add_node("skills", skills)
+    graph.add_node("write_brief", write_brief)
     graph.add_edge(START, "intake")
     graph.add_conditional_edges("intake", intake_route, ["clarify", "plan", "unresolved"])
     graph.add_edge("clarify", "intake")
@@ -361,9 +392,10 @@ def build_graph(model, jobs=search_jobs, discovery=discover):
     graph.add_edge("prepare_evidence", "demand")
     graph.add_edge("demand", "compensation")
     graph.add_edge("compensation", "skills")
-    graph.add_edge("skills", END)
+    graph.add_edge("skills", "write_brief")
+    graph.add_edge("write_brief", END)
     serializer = JsonPlusSerializer(
-        allowed_msgpack_modules=[Request, SearchPlan, MarketAnalysis, Evidence, Source, Finding,
+        allowed_msgpack_modules=[MarketBrief, Request, SearchPlan, MarketAnalysis, Evidence, Source, Finding,
                                  DemandSummary, CompensationSummary, PayObservation, SkillSummary]
     )
     return graph.compile(checkpointer=InMemorySaver(serde=serializer))
