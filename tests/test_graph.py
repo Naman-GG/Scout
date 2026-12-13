@@ -9,7 +9,7 @@ from scout.graph import build_graph
 CONFIG = {"configurable": {"thread_id": "test-run"}}
 
 
-def workflow(monkeypatch, ambiguous=False, thin=False, vague=False):
+def workflow(monkeypatch, ambiguous=False, thin=False, vague=False, discovery=lambda *args: ([], [])):
     monkeypatch.setenv("ADZUNA_APP_ID", "fixture")
     monkeypatch.setenv("ADZUNA_APP_KEY", "fixture")
     calls = []
@@ -51,7 +51,7 @@ def workflow(monkeypatch, ambiguous=False, thin=False, vague=False):
     monkeypatch.setattr(httpx, "get", adzuna)
     model = ChatGroq(model="openai/gpt-oss-120b", api_key="fixture",
                      http_client=httpx.Client(transport=httpx.MockTransport(groq)))
-    return build_graph(model), calls
+    return build_graph(model, discovery=discovery), calls
 
 
 def test_clear(monkeypatch):
@@ -206,3 +206,19 @@ def test_mixed_sample_preserves_earlier_matches(monkeypatch):
     assert result["relevance_counts"] == {"confirmed": 1, "probable": 1, "rejected": 0}
     assert result["relevance_confidence_cap"] == "Medium"
     assert not calls
+
+
+def test_independent_source_survives_adzuna_failure(monkeypatch):
+    from scout.jobs import Posting
+
+    ad = Posting(id="in/ashby/headout/one", company="Headout", location="Bengaluru, India",
+                 title="Data Analyst", description="SQL required", url="https://example.org/1",
+                 salary_min=None, salary_max=None, salary_is_predicted=None, created=None)
+    direct = {**ad.model_dump(), "provider": "ashby"}
+    graph, _ = workflow(monkeypatch, discovery=lambda *args: ([direct], ["workable/euromonitor"]))
+    monkeypatch.setattr(httpx, "get", lambda *args, **kwargs: httpx.Response(403))
+    result = graph.invoke({"original": "Data Analyst, Bangalore"}, CONFIG)
+    assert result["postings"][0]["id"] == ad.id
+    assert result["analysis"].skills.counts == {"SQL": 1}
+    assert "403" in result["warnings"][0]
+    assert "workable/euromonitor" in result["warnings"][1]

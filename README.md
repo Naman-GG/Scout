@@ -35,13 +35,43 @@ allows up to two expansions with unused titles. Each call requests the remaining
 target plus 15 ads, capped at 100.
 The default target is 30 relevant ads over 30 days. The result is a sample.
 
+### Direct employer searches
+
+Scout also fetches full public postings once per run from a small registry in
+`scout/discovery.py`. These jobs can enter the sample even when Adzuna has
+no matching result. No extra API keys are required.
+
+| Country | [Ashby](https://developers.ashbyhq.com/docs/public-job-posting-api) | Workable |
+| --- | --- | --- |
+| US | Base Power Company, Etude | Shift Robotics |
+| India | Headout | Euromonitor |
+| UK | | Suade, Starling, Euromonitor |
+
+Scout filters by the primary city and country, publication window and title
+phrases from the request and plan. Ashby uses the latest publication time.
+Workable date-only values use midnight UTC. Jobs without sufficient location
+or publication evidence are skipped. City matching can miss remote, regional
+and secondary locations. The direct boards are a convenience sample and can
+skew employer and skill frequencies. They do not measure market share.
+
+Direct jobs have a `provider` and a country/provider/board/job ID. Failed
+boards appear in `board_failures`. Discovery runs on the first round only.
+An Adzuna outage keeps available direct candidates and adds a warning.
+The CLI still requires Adzuna credentials. The per-call Adzuna limit excludes
+direct results. Each additional group of three long descriptions can require
+another Groq request.
+
+### Screening and deduplication
+
 Before screening, the graph groups repeated IDs and reposts by normalized title
 and location. RapidFuzz compares descriptions locally. For the same normalized
 employer, fuzzy matches require at least 160 normalized characters and 94%
 similarity. A name differing by an AI suffix requires 85% similarity and a
 shared 250-character passage. Cross-publisher matches require identical long
 text naming an employer at the start. Conflicting detected requisition IDs or
-disclosed pay prevent a merge. The first record represents the group and
+disclosed pay prevent a merge. Direct listings appear first. A matching title, city,
+employer and at least 50 matching opening words can join a truncated
+Adzuna excerpt to a direct listing. The full listing represents the group and
 `duplicates` retains the other source IDs and URLs across search rounds.
 
 Groq screens new ads in groups of 45 using the title, location
@@ -153,7 +183,7 @@ aggregates, category, contract time, coordinates and location hierarchy.
 
 ## Skills
 
-Adzuna supplies the sample. After screening, Scout checks configured public
+After screening, Scout checks configured public
 employer boards for longer descriptions. No extra credentials are required.
 
 | Provider | Configured employers | Location check |
@@ -173,8 +203,8 @@ The original ad stays intact. Extra text and provider live in
 Distinct listings can share the same description. Coverage measures the
 presence of detected skills, not the accuracy of each match or skill.
 
-Groq reads batches of up to 12 titles and Adzuna excerpts (500 characters).
-A separate pass reads up to 2,400 characters per matched listing in groups
+Groq reads batches of up to 12 titles and opening excerpts (500 characters).
+A separate pass reads up to 2,400 characters per enriched or long direct listing in groups
 of three, prioritizing qualifications and skills. Additional skills are merged
 with successful baseline results. Supplemental failures preserve baseline
 skills. See `analysis.skills.enriched_ids`, `enrichment_failed_ids` and
