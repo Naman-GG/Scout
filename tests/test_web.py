@@ -83,3 +83,20 @@ def test_demo_start_limits_use_rolling_windows():
     assert not start_allowed(history, 3599)
     assert start_allowed(history, 3600)
     assert len(history) == 26
+
+
+def test_usage_survives_interrupts_and_isolates_runs(monkeypatch):
+    run = Run()
+    run.graph, _ = workflow(monkeypatch, approval=True, thin=True)
+    run.process({"original": "Engineer, Texas"})
+    first = run.usage.snapshot()
+    assert first["nodes"]["intake"]["total"] == 15
+    run.process(Command(resume="Mid-level software engineer, Austin, Texas"))
+    run.process(Command(resume="approve"))
+    result = run.usage.snapshot()
+    assert first["nodes"]["intake"]["calls"] == 1
+    assert result["nodes"]["intake"]["calls"] == 2
+    assert result["nodes"]["broaden"]["calls"] == 2
+    assert result["nodes"]["skills"]["calls"] == 1
+    assert result["totals"]["total"] == result["totals"]["calls"] * 15
+    assert Run().usage.snapshot()["totals"]["total"] == 0

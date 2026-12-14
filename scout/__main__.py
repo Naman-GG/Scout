@@ -5,6 +5,7 @@ import sys
 from pathlib import Path
 from uuid import uuid4
 
+import httpx
 from dotenv import load_dotenv
 from groq import APIError
 from langchain_core.exceptions import OutputParserException
@@ -13,6 +14,7 @@ from langgraph.types import Command
 
 from .graph import build_graph
 from .jobs import SearchError
+from .usage import TokenUsage, observe_usage
 
 
 def create_model(*, http_client=None):
@@ -61,7 +63,15 @@ def main():
     if missing:
         parser.error("Add these values to Joveo/.env: " + ", ".join(missing))
 
-    model = create_model()
+    usage = TokenUsage()
+    with httpx.Client(event_hooks={"response": [observe_usage]}) as client, usage.track():
+        try:
+            return run(options, create_model(http_client=client), usage)
+        finally:
+            print("Groq usage", json.dumps(usage.snapshot()), file=sys.stderr)
+
+
+def run(options, model, usage):
     graph = build_graph(model, require_approval=not options.auto_approve)
     config = {"configurable": {"thread_id": str(uuid4())}}
     result = graph.invoke({"original": options.request}, config)
@@ -88,6 +98,7 @@ def main():
             (options.brief_out / "brief.md").write_text(brief.to_markdown(), encoding="utf-8")
         except OSError as error:
             sys.exit(f"Could not write the market brief: {error}")
+    result["token_usage"] = usage.snapshot()
     result.pop("candidates", None)
     result["count"] = len(result.get("postings", []))
     print(json.dumps(result, default=lambda obj: obj.model_dump(mode="json"), ensure_ascii=False, indent=2))

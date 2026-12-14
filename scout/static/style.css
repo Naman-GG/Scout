@@ -168,3 +168,8 @@ header .row{height:auto;flex-wrap:wrap;padding:10px 0;gap:8px}
 }
 
 .quota[data-level=stale] .meter span{background:#92aba8}
+.usage{overflow-x:auto;margin-top:12px}
+.usage table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+.usage th,.usage td{padding:8px 10px;text-align:right;border-bottom:1px solid #dbe7e4}
+.usage th:first-child{text-align:left}
+.usage tfoot{font-weight:700;background:#eef7f4}

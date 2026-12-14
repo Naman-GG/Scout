@@ -59,6 +59,19 @@ function showTab(tab) {
     $('#'+button.dataset.tab).hidden=!active;
   });
 }
+function usageTable(usage) {
+  if(!usage?.totals?.calls)return '';
+  const rows=Object.entries(usage.nodes).sort((a,b)=>b[1].total-a[1].total);
+  const row=([name,v])=>'<tr><th scope="row">'+esc(name)+'</th>'+
+    [v.calls,v.input,v.output,v.total,v.limited].map(n=>'<td>'+format(n)+'</td>').join('')+'</tr>';
+  const t=usage.totals;
+  return '<h3>Groq usage for this run</h3><div class="usage"><table aria-label="Groq tokens by graph node">'+
+    '<thead><tr><th>Node</th><th>Calls</th><th>Input</th><th>Output</th><th>Tokens</th><th>429s</th></tr></thead>'+
+    '<tbody>'+rows.map(row).join('')+'</tbody><tfoot>'+row(['Total',t])+'</tfoot></table></div>'+
+    '<p>Calls include retries. Tokens include only usage reported by Groq. 429s are rate-limited responses.'+
+    (t.missing?' Missing usage for '+t.missing+' successful responses.':'')+
+    (t.errors?' Other HTTP errors: '+t.errors+'.':'')+'</p>';
+}
 function render(data, sample) {
   if(!data?.brief?.run_notes || !Array.isArray(data.brief.insights) || !data.brief.recommendations){
     throw Error('Scout returned an incomplete brief. Please retry the search.');
@@ -105,7 +118,7 @@ function render(data, sample) {
   $('#notes').innerHTML='<div class="reading"><h2>Run notes</h2><p>'+esc(b.summary.join(' '))+'</p><h3>Original request</h3><p>'+esc(n.original_request)+'</p>'+
     n.clarifications.map(t=>list(t.questions)+'<p>Answer — '+esc(t.answer)+'</p>').join('')+
     '<p>'+esc(n.resolved_details||'No further details supplied.')+'</p><h3>Search</h3><p>'+n.postings_screened+' screened · '+n.postings_analysed+' analysed · '+n.confirmed_postings+' confirmed</p><p>Search attempts — '+n.search_attempts+' · Target — '+n.target_postings+' postings</p>'+
-    (n.warnings.length?'<h3>Limitations</h3>'+list(n.warnings):'')+'<h3>Assumptions</h3>'+list(n.assumptions)+'</div>';
+    usageTable(data.token_usage)+(n.warnings.length?'<h3>Limitations</h3>'+list(n.warnings):'')+'<h3>Assumptions</h3>'+list(n.assumptions)+'</div>';
   showTab('overview');
   window.scrollTo(0,0);
 }

@@ -29,6 +29,19 @@ plan approvals and saved examples do not consume additional start slots.
 These limits count searches, not provider calls. One search can make several
 API calls. Restarting the server clears both live sessions and counters.
 
+### Per-run token usage
+
+For a new live brief, open **Run notes → Groq usage for this run**. The table
+ranks graph nodes by reported input and output tokens across the entire run,
+including resumptions. Calls count HTTP responses, including SDK retries.
+A 429 counts as a rate-limited response. Tokens are counted only when Groq
+reports usage. Network failures without a response are not counted.
+The header shows shared quota, which can refill during a run.
+
+The CLI includes `token_usage` in its JSON result and prints usage to stderr
+even on interruption. Saved examples and exported market briefs do not
+include these diagnostics.
+
 ## Local setup
 
 Use Python 3.11–3.14 and uv. Run these commands from the repository root.

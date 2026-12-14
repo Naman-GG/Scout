@@ -5,6 +5,7 @@ from langchain_groq import ChatGroq
 from langgraph.types import Command
 
 from scout.graph import build_graph
+from scout.usage import observe_usage
 
 CONFIG = {"configurable": {"thread_id": "test-run"}}
 
@@ -44,6 +45,7 @@ def workflow(monkeypatch, ambiguous=False, thin=False, vague=False, discovery=la
             message["content"] = json.dumps(answer)
         return httpx.Response(200, json={"id": "mock", "object": "chat.completion",
             "model": "openai/gpt-oss-120b", "created": 1,
+            "usage": {"prompt_tokens": 12, "completion_tokens": 3, "total_tokens": 15},
             "choices": [{"index": 0, "message": message, "finish_reason": "stop"}]})
 
     def adzuna(url, params, timeout):
@@ -56,7 +58,7 @@ def workflow(monkeypatch, ambiguous=False, thin=False, vague=False, discovery=la
 
     monkeypatch.setattr(httpx, "get", adzuna)
     model = ChatGroq(model="openai/gpt-oss-120b", api_key="fixture",
-                     http_client=httpx.Client(transport=httpx.MockTransport(groq)))
+                     http_client=httpx.Client(transport=httpx.MockTransport(groq), event_hooks={"response": [observe_usage]}))
     return build_graph(model, discovery=discovery, require_approval=approval), calls
 
 

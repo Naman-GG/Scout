@@ -16,6 +16,7 @@ from langgraph.types import Command
 from .graph import build_graph
 from .jobs import SearchError
 from .quota import GroqQuota
+from .usage import TokenUsage, observe_usage
 from .__main__ import create_model
 
 ROOT = Path(__file__).resolve().parent
@@ -28,7 +29,7 @@ STAGES = {
     "skills": "Extracting skills", "write_brief": "Writing the brief",
 }
 quota = GroqQuota()
-groq_http = httpx.Client(event_hooks={"response": [quota.observe]})
+groq_http = httpx.Client(event_hooks={"response": [quota.observe, observe_usage]})
 runs = {}
 lock = Lock()
 starts = deque()
@@ -46,6 +47,7 @@ def start_allowed(history, now):
 
 class Run:
     def __init__(self):
+        self.usage = TokenUsage()
         self.key = secrets.token_urlsafe(24)
         self.config = {"configurable": {"thread_id": self.key}}
         self.graph = None
@@ -53,6 +55,10 @@ class Run:
         self.status = {"state": "running", "stage": "Starting Scout"}
 
     def process(self, value):
+        with self.usage.track():
+            self._process(value)
+
+    def _process(self, value):
         try:
             if self.graph is None:
                 self.graph = build_graph(create_model(http_client=groq_http))
@@ -150,7 +156,7 @@ class Handler(BaseHTTPRequestHandler):
                 # Tabs opened before plan review treat any new state as a finished brief.
                 if status["state"] == "review" and data.get("planReview") is not True:
                     return self.reply({"state": "error", "message": "Refresh this tab and retry to review your search plan."})
-                return self.reply(status)
+                return self.reply({**status, "token_usage": run.usage.snapshot()})
             text = data.get("text")
             if self.path == "/review" and run and run.status["state"] == "review":
                 decision = data.get("decision")
