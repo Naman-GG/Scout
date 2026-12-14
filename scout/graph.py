@@ -22,6 +22,7 @@ from .discovery import discover
 from .enrichment import enrich_postings
 from .jobs import SearchError, search_jobs
 from .skills import analyze_skills
+from .seniority import canonical_role, grade_conflict, grade_label, grades, requested_grade
 
 
 class Request(BaseModel):
@@ -200,7 +201,11 @@ def search_titles(request: Request, proposals: list[str]) -> list[str]:
     """Try explicit level evidence first, then broaden without moving the search."""
     role = " ".join(request.role.split())
     titles = []
-    if mid_level_only(request):
+    grade = requested_grade(request.role)
+    if grade:
+        titles.append(canonical_role(role, grade))
+        role = titles[0].replace(grade_label(grade), "Software Engineer")
+    elif mid_level_only(request):
         role = re.sub(r"\bmid[- ]?level\b", "", role, flags=re.I).strip()
         titles.append(f"Mid Level {role}")
     titles.append(role)
@@ -233,6 +238,9 @@ def title_conflicts(request: Request, title: str) -> bool:
     engineering = re.search(r"\b(engineer|developer)s?\b", request.role, re.I)
     if not engineering:
         return False
+    grade = requested_grade(request.role)
+    if grade and grade_conflict(grade, title):
+        return True
     if mid_level_only(request):
         if re.search(r"\b(junior|jr|senior|sr|intern(ship)?|entry[- ]level|principal|staff)\b", title, re.I):
             return True
@@ -246,7 +254,7 @@ def screening_excerpt(ad):
         role = re.search(r"(?im)^ *(?:about the role|what you['’]ll do|responsibilities)\b", text)
         if role:
             text = text[role.start():]
-    return text[:240]
+    return " ".join(text.split())[:140]
 
 
 def build_graph(model, jobs=search_jobs, discovery=discover, *, require_approval=True):
@@ -257,6 +265,7 @@ def build_graph(model, jobs=search_jobs, discovery=discover, *, require_approval
         ])
 
     def intake(state: State):
+        grade = requested_grade(state["original"], state.get("history", []))
         request = structured(
             Request,
             "Reconstruct the final hiring request. The latest answer overrides the original. "
@@ -270,8 +279,13 @@ def build_graph(model, jobs=search_jobs, discovery=discover, *, require_approval
             "questions only if role or geography remains ambiguous. Engineer, Texas needs "
             "discipline and geographic scope. Data Analyst, Bangalore is clear. For clear "
             "requests return an empty questions list. Never invent missing answers.",
-            {"request": state["original"], "history": state.get("history", [])},
+            {"request": state["original"], "history": state.get("history", []),
+             **({"explicit_role": grade_label(grade)} if grade else {})},
         )
+        if grade:
+            request.role = canonical_role(request.role, grade)
+            if grade not in grades(request.details):
+                request.details = f"SDE{grade}. {request.details}".strip()
         role = re.sub(r"\b(junior|senior|lead|staff|principal|mid[- ]level)\b", "",
                       request.role.casefold()).strip()
         if not request.questions and role in {"engineer", "analyst", "developer", "designer", "manager"}:
@@ -350,13 +364,13 @@ def build_graph(model, jobs=search_jobs, discovery=discover, *, require_approval
             for ad in state.get("postings", [])
         ]
         eligible = [ad for ad in rows[old_count:] if not title_conflicts(state["request"], ad["title"])]
+        grade = requested_grade(state["request"].role)
         for offset in range(0, len(eligible), 45):
             batch = eligible[offset:offset + 45]
-            ads = [{"index": i, "title": ad["title"], "location": ad["location"],
-                    "excerpt": screening_excerpt(ad)} for i, ad in enumerate(batch)]
+            ads = [[i, ad["title"], ad["location"], screening_excerpt(ad)] for i, ad in enumerate(batch)]
             result = structured(
                 Matches,
-                "Classify each ad by its primary paid work. Return zero-based indices of "
+                "Rows are [index, title, location, excerpt]. Classify by primary paid work. Return indices of "
                 "matches in indices. Omit conflicts in role, geography, level or work mode. "
                 "Someone recruiting engineers to rate AI responses or take surveys is not "
                 "hiring them to build software. Engineering AI products is valid. "
@@ -371,11 +385,16 @@ def build_graph(model, jobs=search_jobs, discovery=discover, *, require_approval
             if any(i < 0 or i >= len(batch) for i in result.indices + result.uncertain):
                 raise ValueError("Invalid relevance indices returned by the model.")
             uncertain_ids = set(result.uncertain)
-            if mid_level_only(state["request"]):
+            if grade:
+                # A generic "Senior" title does not prove a particular employer grade.
+                for i in result.indices:
+                    if (grades(batch[i]["title"]) or grades(ads[i][3])) != {grade}:
+                        uncertain_ids.add(i)
+            elif mid_level_only(state["request"]):
                 # Numeric employer grades vary. Require a stated level
                 # before accepting the model's seniority judgment.
                 for i in result.indices:
-                    evidence = f"{ads[i]['title']} {ads[i]['excerpt']}"
+                    evidence = f"{batch[i]['title']} {ads[i][3]}"
                     if not re.search(r"\b(mid[- ]?(level|career)|intermediate)\b", evidence, re.I):
                         uncertain_ids.add(i)
             for i in sorted(set(result.indices) | uncertain_ids):

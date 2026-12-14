@@ -29,6 +29,8 @@ def workflow(monkeypatch, ambiguous=False, thin=False, vague=False, discovery=la
                 ask = vague or (ambiguous and not data["history"])
                 answer = dict(role="Data Analyst", location="Bangalore", country="in",
                               details="", questions=["Which discipline?"] if ask else [])
+                if data["request"] == "SDE3 in Hyderabad":
+                    answer.update(role="Software Engineer", location="Hyderabad")
                 if data["request"] == "Engineer, Texas":
                     if data["history"]:
                         answer.update(role="Software Engineer", location="Austin", country="us",
@@ -270,3 +272,48 @@ def test_cli_approve_edited_plan(monkeypatch):
     prompt = dict(role="Data Analyst", location="Bangalore", country="in", details="",
                   plan=dict(titles=["Data Analyst"], days=30, target=30))
     assert read_plan(prompt) == dict(titles=["Data Analyst", "BI Analyst"], days=14, target=30)
+
+
+def test_sde3_intake_recovers_grade_the_model_dropped(monkeypatch):
+    graph, calls = workflow(monkeypatch, approval=True)
+    result = graph.invoke({"original": "SDE3 in Hyderabad"}, CONFIG)
+    prompt = result["__interrupt__"][0].value
+    assert prompt["role"] == "Software Engineer III"
+    assert "SDE3" in prompt["details"]
+    assert prompt["plan"]["titles"][:2] == ["Software Engineer III", "Software Engineer"]
+    assert not calls
+
+
+def test_sde_grade_survives_broader_queries():
+    from scout.graph import Request, search_titles, title_conflicts
+    from scout.seniority import canonical_role, requested_grade
+
+    assert requested_grade("sde3 in Hyderabad") == 3
+    assert requested_grade("SDE-III") == 3
+    assert requested_grade("Software Development Engineer - 3") == 3
+    assert requested_grade("Software Engineer 3 years experience") is None
+    assert requested_grade("SDE3", [{"answer": "SDE2 instead"}]) == 2
+    assert requested_grade("SDE3", [{"answer": "any level"}]) is None
+    assert canonical_role("Backend SDE2", 2) == "Backend Software Engineer II"
+    request = Request(role="Software Engineer III", details="SDE3", country="in",
+                      location="Hyderabad", questions=[])
+    assert search_titles(request, ["Software Developer"]) == [
+        "Software Engineer III", "Software Engineer", "Software Developer"]
+    for title in ["SDE-2", "Software Engineer I", "Manager, Software Engineering",
+                  "Junior Software Engineer", "Director of Software Engineering", "Principal Software Engineer"]:
+        assert title_conflicts(request, title)
+    for title in ["Software Engineer", "Software Development Engineer III", "Senior Software Engineer"]:
+        assert not title_conflicts(request, title)
+
+
+def test_sde3_requires_explicit_grade_for_confirmation(monkeypatch):
+    from scout.graph import Request, SearchPlan
+    graph, _ = workflow(monkeypatch)
+    for title, expected in [("Software Engineer III", "confirmed"), ("Senior Software Engineer", "probable")]:
+        state = dict(request=Request(role="Software Engineer III", location="Austin", country="us",
+                                     details="SDE3", questions=[]),
+                     plan=SearchPlan(titles=["Software Engineer"], days=30, target=1),
+                     candidates=[engineering_ad("us/1", title)], searches=[{}])
+        config = graph.update_state({"configurable": {"thread_id": title}}, state, as_node="search")
+        result = graph.invoke(None, config)
+        assert result["postings"][0]["relevance"] == expected

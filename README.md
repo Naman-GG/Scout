@@ -93,6 +93,14 @@ allows up to two expansions with unused titles. Each call requests the remaining
 target plus 15 ads, capped at 100.
 The default target is 30 relevant ads over 30 days. The result is a sample.
 
+For explicit software grades such as SDE3, SDE-III or Software Engineer 3,
+Scout searches for Software Engineer III first and preserves the grade when
+broadening. It excludes conflicting numbered grades and screens out likely
+level mismatches such as manager roles for SDE3. A generic senior title
+alone cannot confirm level III. Confirmation requires the requested grade
+in the title or screening excerpt as well as model acceptance. Employer
+ladders differ, so Scout does not equate SDE3 with an employer-specific L5.
+
 ### Direct employer searches
 
 Scout also fetches full public postings once per run from a small registry in
@@ -133,7 +141,7 @@ Adzuna excerpt to a direct listing. The full listing represents the group and
 `duplicates` retains the other source IDs and URLs across search rounds.
 
 Groq screens new ads in groups of 45 using the title, location
-and up to 240 description characters. Each entry in `postings` has a `relevance`
+and up to 140 description characters in compact indexed rows. Each entry in `postings` has a `relevance`
 label. Confirmed matches satisfy the request. Probable matches fit the role and
 location but lack evidence for a secondary constraint such as seniority. Both
 count toward the target. Rejected ads are excluded. The three counts in
