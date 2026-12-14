@@ -1,0 +1,22 @@
+name: Scout health check
+on:
+  schedule:
+    - cron: '3,13,23,33,43,53 * * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  ping:
+    if: vars.SCOUT_HOST != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    env:
+      SCOUT_HOST: ${{ vars.SCOUT_HOST }}
+    steps:
+      - name: Check the deployed service
+        shell: bash
+        run: |
+          [[ "$SCOUT_HOST" =~ ^[a-z0-9-]+\.onrender\.com$ ]] || exit 1
+          curl --fail --silent --show-error --max-time 90 --retry 1 --retry-max-time 75 \
+            "https://$SCOUT_HOST/health" | jq -e '.ok == true'

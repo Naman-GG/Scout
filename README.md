@@ -18,13 +18,16 @@ The header shows the shared Groq quota last reported to this server, including
 remaining tokens per minute and daily requests. It starts empty until a live
 model response arrives. A grey bar marks an older token reading. HTTP 429
 responses show a retry timer when Groq supplies one. Checking the bar only
-queries the local server. Saved examples remain available during rate limits.
+queries the Scout server. Saved examples remain available during rate limits.
 
 Select a metric, skill or employer to inspect supporting ads. **Evidence**
 lists all findings and confidence levels. **Run notes** shows the original
 request, clarifications, assumptions and sample limitations. **Export**
-downloads the displayed brief as Markdown or JSON. This server runs locally
-and stores live sessions in memory. Restarting it clears the sessions.
+downloads the displayed brief as Markdown or JSON. The web server allows five new searches per
+rolling minute and 30 per rolling hour across all visitors. Clarifications,
+plan approvals and saved examples do not consume additional start slots.
+These limits count searches, not provider calls. One search can make several
+API calls. Restarting the server clears both live sessions and counters.
 
 ## Local setup
 
@@ -302,3 +305,18 @@ uv run pytest -q
 
 Tests simulate Groq, Adzuna and employer board HTTP responses and need no credentials.
 Live searches send hiring inputs and job excerpts to Groq and search terms to Adzuna.
+
+## Render demo
+
+Create a Render Blueprint from this repository's `render.yaml`. Enter
+`GROQ_API_KEY`, `ADZUNA_APP_ID` and `ADZUNA_APP_KEY` in Render's secret fields.
+The free web service uses one Python process. Render supplies the hostname
+and port. Restarts, deploys and idle shutdowns clear paused searches.
+
+To enable the GitHub Actions health check, set the repository Actions variable
+`SCOUT_HOST` to the assigned hostname without a scheme or path, such as
+`joveo-scout.onrender.com`. Remove the variable to stop the checks.
+The workflow checks `/health` every ten minutes without calling external
+providers. Scheduled jobs may be delayed, so cold starts are still possible.
+Running continuously can consume 744 of the workspace's 750 free instance
+hours in a 31-day month. Check the workspace's other services first.
