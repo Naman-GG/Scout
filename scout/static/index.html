@@ -41,7 +41,19 @@
 <form><label for="query">Which role and location are you hiring for?</label>
 <textarea required maxlength="2000" id="query" placeholder="e.g. Data Analyst in Bangalore, India"></textarea>
 <p id="error" role="alert"></p>
-<button class="primary" id="submit">Generate brief</button></form>
+<button class="primary" id="submit">Create search plan</button></form>
+<form id="review" hidden>
+<div class="scope"><strong id="scope"></strong><p id="constraints"></p></div>
+<div class="pair"><label for="titles">Search titles</label><button type="button" id="edit">Edit plan</button></div>
+<textarea id="titles" rows="3" required readonly></textarea>
+<small>One title per line, up to three. Scout starts with the first.</small>
+<div class="limits">
+<label>Lookback in days<input id="lookback" type="number" min="1" max="90" required readonly></label>
+<label>Target postings<input id="target" type="number" min="1" max="100" required readonly></label>
+</div>
+<p id="planError" role="alert"></p>
+<div class="reviewActions"><button id="cancel" type="button">Cancel</button><button id="approve" class="primary">Approve and search</button></div>
+</form>
 <div role="status" id="progress" hidden></div>
 </dialog>
 <dialog id="detail" aria-labelledby="finding"><button class="close" aria-label="Close"><i data-icon="close"></i></button><div id="sources"></div></dialog>

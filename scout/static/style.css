@@ -133,3 +133,15 @@ nav button{height:54px;font-size:14px}
 .evidenceRow i{grid-column:3;grid-row:1}
 }
 @media(prefers-reduced-motion:reduce){*{animation:none!important}}
+.scope{padding:13px 15px;background:var(--soft);border-radius:9px;margin:0 0 20px;overflow-wrap:anywhere}
+.scope p{margin-top:3px;font-size:14px}
+#review label{font-size:14px;font-weight:600}
+#edit{width:auto;color:var(--teal)}
+#titles{display:block;min-height:88px;margin:8px 0 4px;resize:vertical;line-height:1.5}
+#review input{display:block;width:100%;font:inherit;font-weight:400;color:var(--ink);border:1px solid #b3c9c4;padding:10px;border-radius:8px;margin-top:7px}
+#review input:read-only,#titles:read-only{background:#f7faf9;border-color:var(--line)}
+.limits,.reviewActions{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:19px}
+.reviewActions{grid-template-columns:1fr 2fr}
+#cancel{border:1px solid var(--line);border-radius:9px}
+#planError{color:#a33627}
+#review input:focus-visible{outline:3px solid #36b8ae;outline-offset:2px}

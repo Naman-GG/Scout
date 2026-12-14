@@ -46,7 +46,13 @@ class Run:
                     self.status = {"state": "running", "stage": STAGES[name]}
             snapshot = self.graph.get_state(self.config)
             if snapshot.interrupts:
-                result = {"state": "paused", "questions": snapshot.interrupts[0].value}
+                prompt = snapshot.interrupts[0].value
+                if isinstance(prompt, dict):
+                    result = {"state": "review", **prompt}
+                else:
+                    result = {"state": "paused", "questions": prompt}
+            elif snapshot.values.get("cancelled"):
+                result = {"state": "cancelled"}
             elif brief := snapshot.values.get("brief"):
                 result = {"state": "done", "brief": brief.model_dump(mode="json"),
                           "markdown": brief.to_markdown()}
@@ -58,7 +64,7 @@ class Run:
             result = {"state": "error", "message": f"Groq request failed ({getattr(exc, 'status_code', 'connection')}). Check quota and credentials."}
         except Exception:
             result = {"state": "error", "message": "Scout could not complete this run. Try a more specific request or retry shortly."}
-        if result["state"] != "paused":
+        if result["state"] not in ("paused", "review"):
             self.graph = None
         self.updated = monotonic()
         self.status = result
@@ -108,11 +114,23 @@ class Handler(BaseHTTPRequestHandler):
                     del runs[key]
             run = runs.get(data.get("key"))
             if self.path == "/status":
-                return self.reply(run.status if run else {"state": "error", "message": "Session expired. Start a new brief."})
+                if not run:
+                    return self.reply({"state": "error", "message": "Session expired. Start a new brief."})
+                status = run.status
+                # Tabs opened before plan review treat any new state as a finished brief.
+                if status["state"] == "review" and data.get("planReview") is not True:
+                    return self.reply({"state": "error", "message": "Refresh this tab and retry to review your search plan."})
+                return self.reply(status)
             text = data.get("text")
-            if not isinstance(text, str) or not text.strip() or len(text) > 2000:
+            if self.path == "/review" and run and run.status["state"] == "review":
+                decision = data.get("decision")
+                if decision not in ("approve", "cancel") and not isinstance(decision, dict):
+                    return self.reply({"message": "Choose an action for the plan."}, 400)
+                value = Command(resume=decision)
+                run.status = {"state": "running", "stage": "Reviewing plan"}
+            elif not isinstance(text, str) or not text.strip() or len(text) > 2000:
                 return self.reply({"message": "Enter up to 2,000 characters."}, 400)
-            if self.path == "/start":
+            elif self.path == "/start":
                 if not all(os.getenv(k) for k in ("GROQ_API_KEY", "ADZUNA_APP_ID", "ADZUNA_APP_KEY")):
                     return self.reply({"message": "Add Groq and Adzuna keys to .env and restart Scout."}, 400)
                 run = Run()

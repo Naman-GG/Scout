@@ -60,6 +60,9 @@ function showTab(tab) {
   });
 }
 function render(data, sample) {
+  if(!data?.brief?.run_notes || !Array.isArray(data.brief.insights) || !data.brief.recommendations){
+    throw Error('Scout returned an incomplete brief. Please retry the search.');
+  }
   report=data;
   const b=data.brief, n=b.run_notes, rec=b.recommendations, insights=b.insights;
   const find=name=>insights.find(i=>i.metric===name);
@@ -159,7 +162,10 @@ document.addEventListener('click',event=>{
     a.click();
     setTimeout(()=>URL.revokeObjectURL(a.href),5000);
   }
-  if(btn.classList.contains('close'))btn.closest('dialog').close();
+  if(btn.classList.contains('close')){
+    if(btn.closest('dialog')===dialog && reviewing && !busy)$('#cancel').click();
+    else btn.closest('dialog').close();
+  }
 });
 document.addEventListener('keydown',e=>{
   if(e.key==='Escape')all('.popup').forEach(box=>{
@@ -168,10 +174,61 @@ document.addEventListener('keydown',e=>{
   });
 });
 const dialog=$('#request'),form=$('form'),query=$('#query');
-let session=null, busy=false;
+const review=$('#review');
+let session=null, busy=false, reviewing=false;
+function editMode(editing) {
+  for(const field of review.querySelectorAll('textarea,input'))field.readOnly=!editing;
+  $('#edit').textContent=editing?'Reset plan':'Edit plan';
+  $('#approve').textContent=editing?'Approve changes':'Approve and search';
+}
+function showPlan(status) {
+  reviewing=true;
+  $('#heading').textContent='Review search plan';
+  $('#scope').textContent=status.role+' · '+status.location+', '+status.country.toUpperCase();
+  $('#constraints').textContent=status.details;
+  $('#constraints').hidden=!status.details;
+  $('#planError').textContent=status.error||'';
+  function reset() {
+    $('#titles').value=status.plan.titles.join('\n');
+    $('#lookback').value=status.plan.days;
+    $('#target').value=status.plan.target;
+    editMode(false);
+  }
+  reset();
+  $('#edit').onclick=()=>{
+    $('#planError').textContent='';
+    if($('#titles').readOnly) {
+      editMode(true);
+      $('#titles').focus();
+    } else reset();
+  };
+  loading(false);
+  if(!dialog.open)dialog.showModal();
+  $('#edit').focus();
+}
+review.oninput=()=>{$('#planError').textContent='';};
+review.onsubmit=event=>{
+  event.preventDefault();
+  if($('#titles').readOnly)return send('/review',{decision:'approve'});
+  const titles=$('#titles').value.split('\n').map(t=>t.trim().replace(/\s+/g,' ')).filter(Boolean);
+  if(!titles.length || titles.length>3 || titles.some(t=>t.length>150) ||
+      new Set(titles.map(t=>t.toLowerCase())).size!==titles.length){
+    $('#planError').textContent='Enter 1–3 distinct titles of up to 150 characters each.';
+    return;
+  }
+  send('/review',{decision:{titles,days:$('#lookback').valueAsNumber,target:$('#target').valueAsNumber}});
+};
+$('#cancel').onclick=()=>send('/review',{decision:'cancel'});
+dialog.addEventListener('cancel',event=>{
+  if(reviewing && !busy) {
+    event.preventDefault();
+    $('#cancel').click();
+  }
+});
 function loading(active) {
   busy=active;
-  form.hidden=active;
+  form.hidden=active||reviewing;
+  review.hidden=active||!reviewing;
   $('#progress').hidden=!active;
   $('#request .close').setAttribute('aria-label',active?'Minimise':'Close');
   $('#new').lastChild.textContent=active?'View progress':'New brief';
@@ -180,55 +237,72 @@ function loading(active) {
 $('#new').onclick=()=>{
   if(busy){dialog.showModal();return;}
   session=null;
+  reviewing=false;
+  loading(false);
   $('#heading').textContent='New market brief';
   $('#error').textContent=$('#questions').textContent=query.value='';
   $('label').textContent='Which role and location are you hiring for?';
   query.placeholder='e.g. Data Analyst in Bangalore, India';
-  $('#submit').textContent='Generate brief';
+  $('#submit').textContent='Create search plan';
   dialog.showModal();
   query.focus();
 };
 form.onsubmit=async e=>{
   e.preventDefault();
-  if(busy||!query.value.trim())return;
+  if(!query.value.trim())return;
+  send(session?'/resume':'/start',{text:query.value});
+};
+async function send(path,payload) {
+  if(busy)return;
   loading(true);
   $('#error').textContent=$('#questions').textContent='';
-  $('#progress').textContent='Starting Scout…';
+  $('#heading').textContent=path==='/review'?'Search plan':'Preparing your plan';
+  $('#progress').textContent=payload.decision==='cancel'?'Cancelling…':'Starting Scout…';
   try {
-    const result=await api(session?'/resume':'/start',{key:session||'',text:query.value});
+    const result=await api(path,{key:session||'',...payload});
     session=result.key;
     for(;;){
-      const status=await api('/status',{key:session});
+      const status=await api('/status',{key:session,planReview:true});
       if(status.state==='running'){
+        if(path==='/review' && payload.decision!=='cancel')$('#heading').textContent='Creating your brief';
         $('#progress').textContent=status.stage+'…';
         await new Promise(resolve=>setTimeout(resolve,1200));
         continue;
       }
       if(status.state==='error')throw Error(status.message);
+      if(status.state==='review')return showPlan(status);
+      reviewing=false;
+      if(status.state==='cancelled'){
+        dialog.close();
+        return;
+      }
       if(status.state==='paused'){
         $('#heading').textContent='Clarify your request';
         $('#questions').innerHTML=status.questions.map(q=>'<p>'+esc(q)+'</p>').join('');
         $('label').textContent='Your answer';
         query.value='';
         query.placeholder='Answer the questions together';
-        $('#submit').textContent='Continue search';
+        $('#submit').textContent='Create search plan';
         loading(false);
         if(!dialog.open)dialog.showModal();
         query.focus();
-      } else {
+      } else if(status.state==='done'){
         sampleRequest++;
         render(status,false);
         dialog.close();
+      } else {
+        throw Error('Scout has changed. Refresh this tab to continue.');
       }
       break;
     }
   } catch(error) {
+    reviewing=false;
     session=null;
     if(!dialog.open)dialog.showModal();
     $('#heading').textContent='Try another search';
     $('#error').textContent=error.message;
     $('label').textContent='Enter the full role and location';
-    $('#submit').textContent='Generate brief';
+    $('#submit').textContent='Create search plan';
   } finally {loading(false);}
 };
 example('bangalore');

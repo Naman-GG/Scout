@@ -20,11 +20,40 @@ def create_model():
                      temperature=0, reasoning_effort="low", timeout=45, max_retries=3)
 
 
+def read_plan(prompt):
+    plan = prompt["plan"]
+    print(f"\n{prompt['role']} in {prompt['location']} ({prompt['country'].upper()})",
+          prompt["details"], file=sys.stderr)
+    if prompt.get("error"):
+        print(prompt["error"], file=sys.stderr)
+    while True:
+        print(f"Titles: {' | '.join(plan['titles'])}\nLookback: {plan['days']} days"
+              f"  Target: {plan['target']} postings", file=sys.stderr)
+        print("[a]pprove, [e]dit or [c]ancel? ", end="", file=sys.stderr, flush=True)
+        choice = input().strip().lower()
+        if choice in ("a", "approve"):
+            return "approve" if plan == prompt["plan"] else plan
+        if choice in ("c", "cancel"):
+            return "cancel"
+        if choice in ("e", "edit"):
+            updated = plan.copy()
+            for key, label in (("titles", "Titles separated by |"), ("days", "Days"), ("target", "Target")):
+                print(f"{label} (Enter to keep): ", end="", file=sys.stderr, flush=True)
+                value = input().strip()
+                if value:
+                    updated[key] = value.split("|") if key == "titles" else value
+            try:
+                plan = dict(updated, days=int(updated["days"]), target=int(updated["target"]))
+            except ValueError:
+                print("Enter whole numbers for days and target.", file=sys.stderr)
+
+
 def main():
     parser = argparse.ArgumentParser(description="Search for relevant job postings.")
     parser.add_argument("request", help="Role, location and optional hiring constraints")
     parser.add_argument("--brief-out", type=Path, metavar="DIRECTORY",
                         help="Write the market brief to brief.json and brief.md")
+    parser.add_argument("--auto-approve", action="store_true", help="Skip the search plan review")
     options = parser.parse_args()
     load_dotenv(".env")
     required = ("GROQ_API_KEY", "ADZUNA_APP_ID", "ADZUNA_APP_KEY")
@@ -33,14 +62,22 @@ def main():
         parser.error("Add these values to Joveo/.env: " + ", ".join(missing))
 
     model = create_model()
-    graph = build_graph(model)
+    graph = build_graph(model, require_approval=not options.auto_approve)
     config = {"configurable": {"thread_id": str(uuid4())}}
     result = graph.invoke({"original": options.request}, config)
     while result.get("__interrupt__"):
-        for question in result["__interrupt__"][0].value:
-            print(question, file=sys.stderr)
-        print("Your answer: ", end="", file=sys.stderr, flush=True)
-        result = graph.invoke(Command(resume=input().strip()), config)
+        prompt = result["__interrupt__"][0].value
+        if isinstance(prompt, dict):
+            answer = read_plan(prompt)
+        else:
+            for question in prompt:
+                print(question, file=sys.stderr)
+            print("Your answer: ", end="", file=sys.stderr, flush=True)
+            answer = input().strip()
+        result = graph.invoke(Command(resume=answer), config)
+    if result.get("cancelled"):
+        print("Search cancelled.", file=sys.stderr)
+        return 0
     brief = result.get("brief")
     if options.brief_out and brief:
         try:
