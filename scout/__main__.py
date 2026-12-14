@@ -15,6 +15,11 @@ from .graph import build_graph
 from .jobs import SearchError
 
 
+def create_model():
+    return ChatGroq(model=os.getenv("SCOUT_MODEL", "openai/gpt-oss-120b"),
+                     temperature=0, reasoning_effort="low", timeout=45, max_retries=3)
+
+
 def main():
     parser = argparse.ArgumentParser(description="Search for relevant job postings.")
     parser.add_argument("request", help="Role, location and optional hiring constraints")
@@ -27,8 +32,7 @@ def main():
     if missing:
         parser.error("Add these values to Joveo/.env: " + ", ".join(missing))
 
-    model = ChatGroq(model=os.getenv("SCOUT_MODEL", "openai/gpt-oss-120b"),
-                     temperature=0, reasoning_effort="low", timeout=45, max_retries=3)
+    model = create_model()
     graph = build_graph(model)
     config = {"configurable": {"thread_id": str(uuid4())}}
     result = graph.invoke({"original": options.request}, config)

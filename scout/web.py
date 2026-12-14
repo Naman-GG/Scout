@@ -1,0 +1,134 @@
+"""Local browser interface. Run with python -m scout.web."""
+import json
+import os
+import secrets
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from threading import Lock, Thread
+from time import monotonic
+
+from dotenv import load_dotenv
+from groq import APIError
+from langgraph.types import Command
+
+from .graph import build_graph
+from .jobs import SearchError
+from .__main__ import create_model
+
+ROOT = Path(__file__).resolve().parent
+STAGES = {
+    "intake": "Understanding your request", "plan": "Planning the search",
+    "search": "Fetching jobs", "broaden": "Broadening the search",
+    "filter": "Checking relevance", "finish": "Reviewing matches",
+    "enrich": "Matching employer descriptions", "prepare_evidence": "Preparing evidence",
+    "demand": "Measuring demand", "compensation": "Comparing salaries",
+    "skills": "Extracting skills", "write_brief": "Writing the brief",
+}
+runs = {}
+lock = Lock()
+
+
+class Run:
+    def __init__(self):
+        self.key = secrets.token_urlsafe(24)
+        self.config = {"configurable": {"thread_id": self.key}}
+        self.graph = None
+        self.updated = monotonic()
+        self.status = {"state": "running", "stage": "Starting Scout"}
+
+    def process(self, value):
+        try:
+            if self.graph is None:
+                self.graph = build_graph(create_model())
+            for event in self.graph.stream(value, self.config, stream_mode="tasks"):
+                name = event.get("name")
+                if "input" in event and name in STAGES:
+                    self.status = {"state": "running", "stage": STAGES[name]}
+            snapshot = self.graph.get_state(self.config)
+            if snapshot.interrupts:
+                result = {"state": "paused", "questions": snapshot.interrupts[0].value}
+            elif brief := snapshot.values.get("brief"):
+                result = {"state": "done", "brief": brief.model_dump(mode="json"),
+                          "markdown": brief.to_markdown()}
+            else:
+                result = {"state": "error", "message": "Please specify a job title and city."}
+        except SearchError as exc:
+            result = {"state": "error", "message": str(exc)}
+        except APIError as exc:
+            result = {"state": "error", "message": f"Groq request failed ({getattr(exc, 'status_code', 'connection')}). Check quota and credentials."}
+        except Exception:
+            result = {"state": "error", "message": "Scout could not complete this run. Try a more specific request or retry shortly."}
+        if result["state"] != "paused":
+            self.graph = None
+        self.updated = monotonic()
+        self.status = result
+
+
+class Handler(BaseHTTPRequestHandler):
+    def reply(self, data, code=200, mime="application/json"):
+        body = data if isinstance(data, bytes) else json.dumps(data).encode()
+        self.send_response(code)
+        self.send_header("Content-Type", mime + "; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_GET(self):
+        files = {"/": ("index.html", "text/html"), "/style.css": ("style.css", "text/css"),
+                 "/app.js": ("app.js", "text/javascript")}
+        if self.path in files:
+            name, mime = files[self.path]
+            return self.reply((ROOT / "static" / name).read_bytes(), mime=mime)
+        if self.path in ("/sample/bangalore", "/sample/texas"):
+            folder = ROOT.parent / "samples" / self.path.split("/")[-1]
+            return self.reply({"brief": json.loads((folder / "brief.json").read_text()),
+                               "markdown": (folder / "brief.md").read_text()})
+        self.send_error(404)
+
+    def do_POST(self):
+        host = self.headers.get("Host")
+        if (host not in (f"127.0.0.1:{self.server.server_port}", f"localhost:{self.server.server_port}")
+                or self.headers.get("Origin") not in (None, f"http://{host}")
+                or self.headers.get_content_type() != "application/json"):
+            return self.send_error(403)
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+            if not 0 < length <= 16000:
+                raise ValueError
+            data = json.loads(self.rfile.read(length))
+            if not isinstance(data, dict) or not isinstance(data.get("key", ""), str):
+                raise ValueError
+        except ValueError:
+            return self.send_error(400)
+        with lock:
+            for key, old in list(runs.items()):
+                if old.status["state"] != "running" and monotonic() - old.updated > 1800:
+                    del runs[key]
+            run = runs.get(data.get("key"))
+            if self.path == "/status":
+                return self.reply(run.status if run else {"state": "error", "message": "Session expired. Start a new brief."})
+            text = data.get("text")
+            if not isinstance(text, str) or not text.strip() or len(text) > 2000:
+                return self.reply({"message": "Enter up to 2,000 characters."}, 400)
+            if self.path == "/start":
+                if not all(os.getenv(k) for k in ("GROQ_API_KEY", "ADZUNA_APP_ID", "ADZUNA_APP_KEY")):
+                    return self.reply({"message": "Add Groq and Adzuna keys to .env and restart Scout."}, 400)
+                run = Run()
+                runs[run.key] = run
+                value = {"original": text.strip()}
+            elif self.path == "/resume" and run and run.status["state"] == "paused":
+                value = Command(resume=text.strip())
+                run.status = {"state": "running", "stage": "Resuming your search"}
+            else:
+                return self.reply({"message": "Session unavailable. Start a new brief."}, 409)
+            Thread(target=run.process, args=(value,), daemon=True).start()
+        self.reply({"key": run.key})
+
+
+if __name__ == "__main__":
+    load_dotenv(ROOT.parent / ".env")
+    server = ThreadingHTTPServer(("127.0.0.1", 8765), Handler)
+    print("Scout is running at http://127.0.0.1:8765", flush=True)
+    server.serve_forever()
