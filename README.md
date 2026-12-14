@@ -11,7 +11,8 @@ After setup, run `uv run python -m scout.web` and open
 brief. Select **Engineer, Texas** at the top to see the clarified Austin example. The saved briefs work
 without API keys. **New brief** starts a live run with the same LangGraph
 workflow and credentials as the CLI. Respond to any clarification questions
-in one answer. Keep the tab open until the run completes.
+in one answer. Review the proposed titles, lookback and target before
+starting the search. Keep the tab open until the run completes.
 
 Select a metric, skill or employer to inspect supporting ads. **Evidence**
 lists all findings and confidence levels. **Run notes** shows the original
@@ -39,6 +40,26 @@ uv run python -m scout "Engineer, Texas"
 Answer any clarification questions together on one line. The process keeps a
 LangGraph checkpoint in memory and resumes the same thread. Closing the process
 discards that checkpoint. Two unresolved clarification rounds end the run.
+
+## Search plan approval
+
+Both the web UI and CLI pause after planning, before the first jobs API call.
+A clear request goes straight to review. An ambiguous one first pauses for
+clarification. The model runs during intake and planning, even if you cancel.
+
+- **Approve and search** starts with the first title. Scout can use the
+  other approved titles to broaden the search if needed.
+- **Edit plan** changes the titles (1–3 distinct entries), lookback (1–90
+  days) or target (1–100 relevant postings). The target guides when to stop
+  searching and a batch can exceed it. Screening still uses the resolved
+  request. Start a new brief to change role or location.
+- **Cancel** ends the run and keeps the previous dashboard visible.
+
+The CLI accepts `a`, `e` or `c`. Separate edited titles with `|` and press
+Enter to keep an existing value. For automated CLI runs, `--auto-approve`
+skips plan review. Clarification still runs for ambiguous requests.
+The graph checkpoints the draft before the review node calls `interrupt()`.
+A decision resumes that thread without calling the planner again.
 
 ## Search behavior
 

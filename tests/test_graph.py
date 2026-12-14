@@ -9,7 +9,7 @@ from scout.graph import build_graph
 CONFIG = {"configurable": {"thread_id": "test-run"}}
 
 
-def workflow(monkeypatch, ambiguous=False, thin=False, vague=False, discovery=lambda *args: ([], [])):
+def workflow(monkeypatch, ambiguous=False, thin=False, vague=False, discovery=lambda *args: ([], []), approval=False):
     monkeypatch.setenv("ADZUNA_APP_ID", "fixture")
     monkeypatch.setenv("ADZUNA_APP_KEY", "fixture")
     calls = []
@@ -57,7 +57,7 @@ def workflow(monkeypatch, ambiguous=False, thin=False, vague=False, discovery=la
     monkeypatch.setattr(httpx, "get", adzuna)
     model = ChatGroq(model="openai/gpt-oss-120b", api_key="fixture",
                      http_client=httpx.Client(transport=httpx.MockTransport(groq)))
-    return build_graph(model, discovery=discovery), calls
+    return build_graph(model, discovery=discovery, require_approval=approval), calls
 
 
 def test_clear(monkeypatch):
@@ -258,3 +258,13 @@ def test_independent_source_survives_adzuna_failure(monkeypatch):
     assert result["analysis"].skills.counts == {"SQL": 1}
     assert "403" in result["warnings"][0]
     assert "workable/euromonitor" in result["warnings"][1]
+
+
+def test_cli_approve_edited_plan(monkeypatch):
+    from scout.__main__ import read_plan
+
+    answers = iter(["e", "Data Analyst|BI Analyst", "14", "", "a"])
+    monkeypatch.setattr("builtins.input", lambda: next(answers))
+    prompt = dict(role="Data Analyst", location="Bangalore", country="in", details="",
+                  plan=dict(titles=["Data Analyst"], days=30, target=30))
+    assert read_plan(prompt) == dict(titles=["Data Analyst", "BI Analyst"], days=14, target=30)
