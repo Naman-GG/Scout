@@ -14,6 +14,11 @@
 <button data-sample="bangalore" aria-pressed="false">Data Analyst, Bangalore<small>Clear request</small></button>
 <button data-sample="texas" aria-pressed="false">Engineer, Texas<small>Needs clarification</small></button>
 </div>
+<div class="quota" id="quota">
+<div><b>Groq</b><span id="balance">Usage pending</span></div>
+<div class="meter" role="meter" aria-label="Groq tokens remaining per minute" aria-valuemin="0" aria-valuemax="100"><span></span></div>
+<small id="freshness">Updates after a live request</small>
+</div>
 <button class="primary" id="new"><i data-icon="plus"></i>New brief</button>
 </div></header>
 <main hidden>
@@ -54,6 +59,7 @@
 <p id="planError" role="alert"></p>
 <div class="reviewActions"><button id="cancel" type="button">Cancel</button><button id="approve" class="primary">Approve and search</button></div>
 </form>
+<p id="quotaWarning" role="status" hidden></p>
 <div role="status" id="progress" hidden></div>
 </dialog>
 <dialog id="detail" aria-labelledby="finding"><button class="close" aria-label="Close"><i data-icon="close"></i></button><div id="sources"></div></dialog>

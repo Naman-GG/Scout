@@ -15,8 +15,8 @@ from .graph import build_graph
 from .jobs import SearchError
 
 
-def create_model():
-    return ChatGroq(model=os.getenv("SCOUT_MODEL", "openai/gpt-oss-120b"),
+def create_model(*, http_client=None):
+    return ChatGroq(http_client=http_client, model=os.getenv("SCOUT_MODEL", "openai/gpt-oss-120b"),
                      temperature=0, reasoning_effort="low", timeout=45, max_retries=3)
 
 

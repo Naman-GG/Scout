@@ -145,3 +145,26 @@ nav button{height:54px;font-size:14px}
 #cancel{border:1px solid var(--line);border-radius:9px}
 #planError{color:#a33627}
 #review input:focus-visible{outline:3px solid #36b8ae;outline-offset:2px}
+.quota{width:226px;font-size:12px;font-variant-numeric:tabular-nums;color:var(--muted)}
+.quota>div:first-child{display:flex;justify-content:space-between;gap:6px}
+.quota b{color:var(--ink)}
+.quota small{font-size:11px}
+.meter{height:6px;margin:4px 0 2px;background:#e2edeb;border-radius:8px;overflow:hidden}
+.meter span{display:block;width:0;height:100%;background:var(--teal);border-radius:inherit}
+.quota[data-level=low] .meter span{background:#c78218}
+.quota[data-level=low] #balance{color:#92550c}
+.quota[data-level=limited] .meter{background:#f4cfca}
+.quota[data-level=limited] .meter span{background:#c04d39}
+.quota[data-level=limited] #balance,#quotaWarning{color:#a33627;font-weight:600}
+#quotaWarning{font-size:14px;margin:12px 0}
+@media(max-width:1040px){
+header .row{height:auto;flex-wrap:wrap;padding:10px 0;gap:8px}
+.quota{order:4;width:100%;display:flex;align-items:center;gap:10px}
+.quota .meter{flex:1;margin:0}
+}
+@media(max-width:620px){
+.quota{flex-wrap:wrap;gap:4px 10px}
+.quota small{width:100%}
+}
+
+.quota[data-level=stale] .meter span{background:#92aba8}

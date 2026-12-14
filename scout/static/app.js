@@ -255,6 +255,7 @@ form.onsubmit=async e=>{
 async function send(path,payload) {
   if(busy)return;
   loading(true);
+  refreshQuota();
   $('#error').textContent=$('#questions').textContent='';
   $('#heading').textContent=path==='/review'?'Search plan':'Preparing your plan';
   $('#progress').textContent=payload.decision==='cancel'?'Cancelling…':'Starting Scout…';
@@ -303,6 +304,71 @@ async function send(path,payload) {
     $('#error').textContent=error.message;
     $('label').textContent='Enter the full role and location';
     $('#submit').textContent='Create search plan';
-  } finally {loading(false);}
+  } finally {loading(false);refreshQuota();}
 };
 example('bangalore');
+
+// Only Scout's local server is polled. Groq reports quota on actual model calls.
+let quotaSnapshot={}, receivedAt=0;
+function duration(seconds) {
+  if(seconds<60)return seconds+'s';
+  if(seconds<3600)return Math.floor(seconds/60)+'m '+seconds%60+'s';
+  return Math.floor(seconds/3600)+'h '+Math.floor(seconds%3600/60)+'m';
+}
+function paintQuota() {
+  const {tokens,requests,limited,retry_in,age}=quotaSnapshot;
+  const elapsed=Math.floor((Date.now()-receivedAt)/1000);
+  const since=age+elapsed;
+  const retry=Math.max(0,(retry_in||0)-elapsed);
+  const current=item=>item && since<(item.reset??60);
+  const exhausted=[tokens,requests].find(item=>current(item)&&item.left===0);
+  const blocked=retry>0 || exhausted || (limited && retry_in==null && since<60);
+  const bar=$('.meter');
+  const ratio=tokens?Math.min(100,100*tokens.left/tokens.limit):0;
+  const stale=tokens && !current(tokens);
+  let level='',balance='Usage pending',detail='Updates after a live request';
+  if(age!==undefined) {
+    balance=tokens?format(tokens.left)+' / '+format(tokens.limit)+' tokens/min left':'Quota unavailable';
+    detail='Updated '+duration(since)+' ago';
+    if(tokens && !stale && ratio<=20)level='low';
+    if(stale)level='stale';
+    if(requests)detail+=' · '+format(requests.left)+' daily requests left';
+  }
+  if(age!==undefined && !tokens && !requests)detail='Waiting for Groq quota headers';
+  if(blocked) {
+    level='limited';
+    balance=exhausted===requests && requests?'Daily request limit':exhausted?'Token limit reached':'Rate limit reached';
+    if(retry)detail='Retry in '+duration(retry);
+    else if(exhausted?.reset)detail='Reset in '+duration(Math.ceil(exhausted.reset-since));
+    else detail='Wait before retrying';
+  } else if(limited || tokens?.left===0 || requests?.left===0) {
+    balance='Retry available';
+    detail='Quota updates on the next request';
+  }
+  const showBar=tokens && !limited && !exhausted;
+  bar.firstElementChild.style.width=(showBar?ratio:0)+'%';
+  bar.setAttribute('aria-valuenow',String(showBar?Math.round(ratio):0));
+  bar.setAttribute('aria-valuetext',balance+' · '+detail);
+  $('#quota').dataset.level=level;
+  $('#quota').title='Shared Groq quota. Tokens per minute and requests per day, as of the last response.';
+  $('#balance').textContent=balance;
+  $('#freshness').textContent=detail;
+  $('#quotaWarning').hidden=!blocked;
+  $('#quotaWarning').textContent=blocked?'Groq · '+balance+' · '+detail:'';
+}
+let quotaTimer;
+async function refreshQuota() {
+  clearTimeout(quotaTimer);
+  try {
+    quotaSnapshot=await api('/quota');
+    receivedAt=Date.now();
+  } catch {
+    quotaSnapshot={age:0};
+    receivedAt=Date.now();
+  }
+  paintQuota();
+  clearTimeout(quotaTimer);
+  quotaTimer=setTimeout(refreshQuota,busy?1500:10000);
+}
+refreshQuota();
+setInterval(paintQuota,1000);

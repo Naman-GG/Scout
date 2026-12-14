@@ -7,12 +7,14 @@ from pathlib import Path
 from threading import Lock, Thread
 from time import monotonic
 
+import httpx
 from dotenv import load_dotenv
 from groq import APIError
 from langgraph.types import Command
 
 from .graph import build_graph
 from .jobs import SearchError
+from .quota import GroqQuota
 from .__main__ import create_model
 
 ROOT = Path(__file__).resolve().parent
@@ -24,6 +26,8 @@ STAGES = {
     "demand": "Measuring demand", "compensation": "Comparing salaries",
     "skills": "Extracting skills", "write_brief": "Writing the brief",
 }
+quota = GroqQuota()
+groq_http = httpx.Client(event_hooks={"response": [quota.observe]})
 runs = {}
 lock = Lock()
 
@@ -39,7 +43,7 @@ class Run:
     def process(self, value):
         try:
             if self.graph is None:
-                self.graph = build_graph(create_model())
+                self.graph = build_graph(create_model(http_client=groq_http))
             for event in self.graph.stream(value, self.config, stream_mode="tasks"):
                 name = event.get("name")
                 if "input" in event and name in STAGES:
@@ -62,6 +66,8 @@ class Run:
             result = {"state": "error", "message": str(exc)}
         except APIError as exc:
             result = {"state": "error", "message": f"Groq request failed ({getattr(exc, 'status_code', 'connection')}). Check quota and credentials."}
+            if getattr(exc, "status_code", None) == 429:
+                result["message"] = "Groq reached a rate limit. Check the quota bar before retrying."
         except Exception:
             result = {"state": "error", "message": "Scout could not complete this run. Try a more specific request or retry shortly."}
         if result["state"] not in ("paused", "review"):
@@ -82,6 +88,8 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def do_GET(self):
+        if self.path == "/quota":
+            return self.reply(quota.read())
         files = {"/": ("index.html", "text/html"), "/style.css": ("style.css", "text/css"),
                  "/app.js": ("app.js", "text/javascript")}
         if self.path in files:

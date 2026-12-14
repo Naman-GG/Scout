@@ -14,6 +14,12 @@ workflow and credentials as the CLI. Respond to any clarification questions
 in one answer. Review the proposed titles, lookback and target before
 starting the search. Keep the tab open until the run completes.
 
+The header shows the shared Groq quota last reported to this server, including
+remaining tokens per minute and daily requests. It starts empty until a live
+model response arrives. A grey bar marks an older token reading. HTTP 429
+responses show a retry timer when Groq supplies one. Checking the bar only
+queries the local server. Saved examples remain available during rate limits.
+
 Select a metric, skill or employer to inspect supporting ads. **Evidence**
 lists all findings and confidence levels. **Run notes** shows the original
 request, clarifications, assumptions and sample limitations. **Export**
