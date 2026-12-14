@@ -4,6 +4,21 @@ Scout covers hiring intake, clarification, retrieval, demand, compensation and s
 result containing the interpreted request, clarification history, search plan,
 queries, screened count, matching postings, warnings, evidence and market findings.
 
+## Local web interface
+
+After setup, run `uv run python -m scout.web` and open
+[Scout](http://127.0.0.1:8765). The dashboard opens the saved Bangalore
+brief. Select **Engineer, Texas** at the top to see the clarified Austin example. The saved briefs work
+without API keys. **New brief** starts a live run with the same LangGraph
+workflow and credentials as the CLI. Respond to any clarification questions
+in one answer. Keep the tab open until the run completes.
+
+Select a metric, skill or employer to inspect supporting ads. **Evidence**
+lists all findings and confidence levels. **Run notes** shows the original
+request, clarifications, assumptions and sample limitations. **Export**
+downloads the displayed brief as Markdown or JSON. This server runs locally
+and stores live sessions in memory. Restarting it clears the sessions.
+
 ## Local setup
 
 Use Python 3.11–3.14 and uv. Run these commands from the repository root.
