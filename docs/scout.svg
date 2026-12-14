@@ -1,0 +1,115 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1810" height="1000" viewBox="0 0 1810 1000" role="img" aria-labelledby="title desc">
+<title id="title">Scout's LangGraph workflow</title>
+<desc id="desc">A recruiter clarifies an ambiguous request and reviews the plan. Scout fetches and filters jobs, retries up to twice, then analyses the evidence and writes a brief.</desc>
+<rect width="1810" height="1000" rx="24" fill="#fff"/>
+<text x="54" y="95.28" text-anchor="start" font-family="Arial, sans-serif" font-size="42" font-weight="700" fill="#123c3b">How a hiring request becomes a market brief</text>
+<polygon points="1125.0,52 1140,66.0 1125.0,80 1110,66.0" fill="#e5efff" stroke="#234888" stroke-width="2.4"/>
+<text x="1155" y="72.8" text-anchor="start" font-family="Arial, sans-serif" font-size="20" font-weight="400" fill="#123c3b">Decision</text>
+<rect x="1315" y="52" width="30" height="28" rx="7.0" fill="#ffefd2" stroke="#d38b33" stroke-width="2.4"/>
+<text x="1360" y="72.8" text-anchor="start" font-family="Arial, sans-serif" font-size="20" font-weight="400" fill="#123c3b">Recruiter input</text>
+<rect x="1570" y="52" width="30" height="28" rx="7.0" fill="#006c63" stroke="#006c63" stroke-width="2.4"/>
+<text x="1615" y="72.8" text-anchor="start" font-family="Arial, sans-serif" font-size="20" font-weight="400" fill="#123c3b">Analysis</text>
+<ellipse cx="105.0" cy="380.0" rx="68.0" ry="30.0" fill="#123c3b" stroke="#123c3b" stroke-width="2.4"/>
+<text x="105.0" y="386.46" text-anchor="middle" font-family="Arial, sans-serif" font-size="19" font-weight="400" fill="#ffffff">START</text>
+<rect x="207" y="337" width="216" height="86" rx="15" fill="#f5f9f8" stroke="#70928f" stroke-width="2.4"/>
+<text x="315.0" y="372.8" text-anchor="middle" font-family="Menlo, monospace" font-size="20" font-weight="700" fill="#123c3b">intake</text>
+<text x="315.0" y="401.12" text-anchor="middle" font-family="Arial, sans-serif" font-size="18" font-weight="400" fill="#465f60">Parse request</text>
+<polygon points="575.0,316 676,380.0 575.0,444 474,380.0" fill="#e5efff" stroke="#234888" stroke-width="2.4"/>
+<text x="575.0" y="386.46" text-anchor="middle" font-family="Arial, sans-serif" font-size="19" font-weight="700" fill="#234888">Clear?</text>
+<polygon points="575.0,127 676,191.0 575.0,255 474,191.0" fill="#e5efff" stroke="#234888" stroke-width="2.4"/>
+<text x="575.0" y="197.46" text-anchor="middle" font-family="Arial, sans-serif" font-size="19" font-weight="700" fill="#234888">Ask again?</text>
+<rect x="207" y="148" width="216" height="86" rx="15" fill="#ffefd2" stroke="#d38b33" stroke-width="2.4"/>
+<text x="315.0" y="183.8" text-anchor="middle" font-family="Menlo, monospace" font-size="20" font-weight="700" fill="#934809">clarify</text>
+<text x="315.0" y="212.12" text-anchor="middle" font-family="Arial, sans-serif" font-size="18" font-weight="400" fill="#934809">Pause for answers</text>
+<rect x="742" y="148" width="216" height="86" rx="15" fill="#f5f9f8" stroke="#70928f" stroke-width="2.4"/>
+<text x="850.0" y="183.8" text-anchor="middle" font-family="Menlo, monospace" font-size="20" font-weight="700" fill="#123c3b">unresolved</text>
+<text x="850.0" y="212.12" text-anchor="middle" font-family="Arial, sans-serif" font-size="18" font-weight="400" fill="#465f60">Still ambiguous</text>
+<ellipse cx="1100.0" cy="191.0" rx="68.0" ry="30.0" fill="#123c3b" stroke="#123c3b" stroke-width="2.4"/>
+<text x="1100.0" y="197.46" text-anchor="middle" font-family="Arial, sans-serif" font-size="19" font-weight="400" fill="#ffffff">END</text>
+<path d="M175 380 l28 0" stroke="#416565" stroke-width="2.6"/><path d="M203 380 l-14 6 l0 -12 Z" fill="#416565"/>
+<path d="M426 380 l45 0" stroke="#416565" stroke-width="2.6"/><path d="M471 380 l-14 6 l0 -12 Z" fill="#416565"/>
+<path d="M575 314 l0 -55" stroke="#416565" stroke-width="2.6"/><path d="M575 259 l6 14 l-12 0 Z" fill="#416565"/>
+<text x="600.0" y="293.78" text-anchor="middle" font-family="Arial, sans-serif" font-size="17" font-weight="700" fill="#234888">No</text>
+<path d="M471 191 l-44 0" stroke="#416565" stroke-width="2.6"/><path d="M427 191 l14 -6 l0 12 Z" fill="#416565"/>
+<text x="448.0" y="175.78" text-anchor="middle" font-family="Arial, sans-serif" font-size="17" font-weight="700" fill="#234888">Yes</text>
+<path d="M315 237 l0 96" stroke="#416565" stroke-width="2.6"/><path d="M315 333 l-6 -14 l12 0 Z" fill="#416565"/>
+<text x="366.0" y="289.78" text-anchor="middle" font-family="Arial, sans-serif" font-size="17" font-weight="700" fill="#234888">Resume</text>
+<path d="M679 191 l59 0" stroke="#416565" stroke-width="2.6"/><path d="M738 191 l-14 6 l0 -12 Z" fill="#416565"/>
+<text x="708.0" y="176.78" text-anchor="middle" font-family="Arial, sans-serif" font-size="17" font-weight="700" fill="#234888">No</text>
+<path d="M961 191 l67 0" stroke="#416565" stroke-width="2.6"/><path d="M1028 191 l-14 6 l0 -12 Z" fill="#416565"/>
+<rect x="742" y="337" width="216" height="86" rx="15" fill="#f5f9f8" stroke="#70928f" stroke-width="2.4"/>
+<text x="850.0" y="372.8" text-anchor="middle" font-family="Menlo, monospace" font-size="20" font-weight="700" fill="#123c3b">plan</text>
+<text x="850.0" y="401.12" text-anchor="middle" font-family="Arial, sans-serif" font-size="18" font-weight="400" fill="#465f60">Select search titles</text>
+<rect x="992" y="337" width="216" height="86" rx="15" fill="#ffefd2" stroke="#d38b33" stroke-width="2.4"/>
+<text x="1100.0" y="372.8" text-anchor="middle" font-family="Menlo, monospace" font-size="20" font-weight="700" fill="#934809">review_plan</text>
+<text x="1100.0" y="401.12" text-anchor="middle" font-family="Arial, sans-serif" font-size="18" font-weight="400" fill="#934809">Approve, edit or cancel</text>
+<polygon points="1370.0,316 1471,380.0 1370.0,444 1269,380.0" fill="#e5efff" stroke="#234888" stroke-width="2.4"/>
+<text x="1370.0" y="386.46" text-anchor="middle" font-family="Arial, sans-serif" font-size="19" font-weight="700" fill="#234888">Approved?</text>
+<ellipse cx="1370.0" cy="191.0" rx="68.0" ry="30.0" fill="#123c3b" stroke="#123c3b" stroke-width="2.4"/>
+<text x="1370.0" y="197.46" text-anchor="middle" font-family="Arial, sans-serif" font-size="19" font-weight="400" fill="#ffffff">END</text>
+<rect x="1552" y="337" width="216" height="86" rx="15" fill="#f5f9f8" stroke="#70928f" stroke-width="2.4"/>
+<text x="1660.0" y="372.8" text-anchor="middle" font-family="Menlo, monospace" font-size="20" font-weight="700" fill="#123c3b">search</text>
+<text x="1660.0" y="401.12" text-anchor="middle" font-family="Arial, sans-serif" font-size="18" font-weight="400" fill="#465f60">Fetch + deduplicate</text>
+<path d="M679 380 l59 0" stroke="#416565" stroke-width="2.6"/><path d="M738 380 l-14 6 l0 -12 Z" fill="#416565"/>
+<text x="709.0" y="363.78" text-anchor="middle" font-family="Arial, sans-serif" font-size="17" font-weight="700" fill="#234888">Yes</text>
+<path d="M961 380 l27 0" stroke="#416565" stroke-width="2.6"/><path d="M988 380 l-14 6 l0 -12 Z" fill="#416565"/>
+<path d="M1211 380 l54 0" stroke="#416565" stroke-width="2.6"/><path d="M1265 380 l-14 6 l0 -12 Z" fill="#416565"/>
+<path d="M1370 313 l0 -89" stroke="#416565" stroke-width="2.6"/><path d="M1370 224 l6 14 l-12 0 Z" fill="#416565"/>
+<text x="1411.0" y="273.78" text-anchor="middle" font-family="Arial, sans-serif" font-size="17" font-weight="700" fill="#234888">Cancel</text>
+<path d="M1474 380 l74 0" stroke="#416565" stroke-width="2.6"/><path d="M1548 380 l-14 6 l0 -12 Z" fill="#416565"/>
+<text x="1511.0" y="363.78" text-anchor="middle" font-family="Arial, sans-serif" font-size="17" font-weight="700" fill="#234888">Yes</text>
+<rect x="1552" y="537" width="216" height="86" rx="15" fill="#f5f9f8" stroke="#70928f" stroke-width="2.4"/>
+<text x="1660.0" y="572.8" text-anchor="middle" font-family="Menlo, monospace" font-size="20" font-weight="700" fill="#123c3b">filter</text>
+<text x="1660.0" y="601.12" text-anchor="middle" font-family="Arial, sans-serif" font-size="18" font-weight="400" fill="#465f60">Check relevance</text>
+<polygon points="1370.0,516 1471,580.0 1370.0,644 1269,580.0" fill="#e5efff" stroke="#234888" stroke-width="2.4"/>
+<text x="1370.0" y="586.46" text-anchor="middle" font-family="Arial, sans-serif" font-size="19" font-weight="700" fill="#234888">Retry?</text>
+<rect x="1262" y="737" width="216" height="86" rx="15" fill="#f5f9f8" stroke="#70928f" stroke-width="2.4"/>
+<text x="1370.0" y="772.8" text-anchor="middle" font-family="Menlo, monospace" font-size="20" font-weight="700" fill="#123c3b">broaden</text>
+<text x="1370.0" y="801.12" text-anchor="middle" font-family="Arial, sans-serif" font-size="18" font-weight="400" fill="#465f60">Try another title</text>
+<path d="M1660 426 l0 107" stroke="#416565" stroke-width="2.6"/><path d="M1660 533 l-6 -14 l12 0 Z" fill="#416565"/>
+<path d="M1549 580 l-74 0" stroke="#416565" stroke-width="2.6"/><path d="M1475 580 l14 -6 l0 12 Z" fill="#416565"/>
+<path d="M1370 647 l0 86" stroke="#416565" stroke-width="2.6"/><path d="M1370 733 l-6 -14 l12 0 Z" fill="#416565"/>
+<text x="1396.0" y="696.78" text-anchor="middle" font-family="Arial, sans-serif" font-size="17" font-weight="700" fill="#234888">Yes</text>
+<path d="M1481 780 l179 0" stroke="#416565" stroke-width="2.6"/>
+<path d="M1660 780 l0 -153" stroke="#416565" stroke-width="2.6"/><path d="M1660 627 l6 14 l-12 0 Z" fill="#416565"/>
+<rect x="992" y="537" width="216" height="86" rx="15" fill="#f5f9f8" stroke="#70928f" stroke-width="2.4"/>
+<text x="1100.0" y="572.8" text-anchor="middle" font-family="Menlo, monospace" font-size="20" font-weight="700" fill="#123c3b">finish</text>
+<text x="1100.0" y="601.12" text-anchor="middle" font-family="Arial, sans-serif" font-size="18" font-weight="400" fill="#465f60">Flag limitations</text>
+<rect x="742" y="537" width="216" height="86" rx="15" fill="#f5f9f8" stroke="#70928f" stroke-width="2.4"/>
+<text x="850.0" y="572.8" text-anchor="middle" font-family="Menlo, monospace" font-size="20" font-weight="700" fill="#123c3b">enrich</text>
+<text x="850.0" y="601.12" text-anchor="middle" font-family="Arial, sans-serif" font-size="18" font-weight="400" fill="#465f60">Match longer ads</text>
+<rect x="467" y="537" width="216" height="86" rx="15" fill="#006c63" stroke="#006c63" stroke-width="2.4"/>
+<text x="575.0" y="572.8" text-anchor="middle" font-family="Menlo, monospace" font-size="20" font-weight="700" fill="#ffffff">prepare_evidence</text>
+<text x="575.0" y="601.12" text-anchor="middle" font-family="Arial, sans-serif" font-size="18" font-weight="400" fill="#dbfff8">Link source IDs</text>
+<rect x="207" y="537" width="216" height="86" rx="15" fill="#006c63" stroke="#006c63" stroke-width="2.4"/>
+<text x="315.0" y="572.8" text-anchor="middle" font-family="Menlo, monospace" font-size="20" font-weight="700" fill="#ffffff">demand</text>
+<text x="315.0" y="601.12" text-anchor="middle" font-family="Arial, sans-serif" font-size="18" font-weight="400" fill="#dbfff8">Count postings</text>
+<path d="M1266 580 l-54 0" stroke="#416565" stroke-width="2.6"/><path d="M1212 580 l14 -6 l0 12 Z" fill="#416565"/>
+<text x="1239.0" y="563.78" text-anchor="middle" font-family="Arial, sans-serif" font-size="17" font-weight="700" fill="#234888">No</text>
+<path d="M989 580 l-27 0" stroke="#416565" stroke-width="2.6"/><path d="M962 580 l14 -6 l0 12 Z" fill="#416565"/>
+<path d="M739 580 l-52 0" stroke="#416565" stroke-width="2.6"/><path d="M687 580 l14 -6 l0 12 Z" fill="#416565"/>
+<path d="M464 580 l-37 0" stroke="#416565" stroke-width="2.6"/><path d="M427 580 l14 -6 l0 12 Z" fill="#416565"/>
+<rect x="207" y="737" width="216" height="86" rx="15" fill="#006c63" stroke="#006c63" stroke-width="2.4"/>
+<text x="315.0" y="772.8" text-anchor="middle" font-family="Menlo, monospace" font-size="20" font-weight="700" fill="#ffffff">compensation</text>
+<text x="315.0" y="801.12" text-anchor="middle" font-family="Arial, sans-serif" font-size="18" font-weight="400" fill="#dbfff8">Compare salaries</text>
+<rect x="467" y="737" width="216" height="86" rx="15" fill="#006c63" stroke="#006c63" stroke-width="2.4"/>
+<text x="575.0" y="772.8" text-anchor="middle" font-family="Menlo, monospace" font-size="20" font-weight="700" fill="#ffffff">skills</text>
+<text x="575.0" y="801.12" text-anchor="middle" font-family="Arial, sans-serif" font-size="18" font-weight="400" fill="#dbfff8">Count mentions</text>
+<rect x="742" y="737" width="216" height="86" rx="15" fill="#006c63" stroke="#006c63" stroke-width="2.4"/>
+<text x="850.0" y="772.8" text-anchor="middle" font-family="Menlo, monospace" font-size="20" font-weight="700" fill="#ffffff">write_brief</text>
+<text x="850.0" y="801.12" text-anchor="middle" font-family="Arial, sans-serif" font-size="18" font-weight="400" fill="#dbfff8">JSON + Markdown</text>
+<ellipse cx="1100.0" cy="780.0" rx="68.0" ry="30.0" fill="#123c3b" stroke="#123c3b" stroke-width="2.4"/>
+<text x="1100.0" y="786.46" text-anchor="middle" font-family="Arial, sans-serif" font-size="19" font-weight="400" fill="#ffffff">END</text>
+<path d="M315 626 l0 108" stroke="#416565" stroke-width="2.6"/><path d="M315 734 l-6 -14 l12 0 Z" fill="#416565"/>
+<path d="M426 780 l37 0" stroke="#416565" stroke-width="2.6"/><path d="M463 780 l-14 6 l0 -12 Z" fill="#416565"/>
+<path d="M686 780 l52 0" stroke="#416565" stroke-width="2.6"/><path d="M738 780 l-14 6 l0 -12 Z" fill="#416565"/>
+<path d="M961 780 l67 0" stroke="#416565" stroke-width="2.6"/><path d="M1028 780 l-14 6 l0 -12 Z" fill="#416565"/>
+<text x="1600.0" y="197.46" text-anchor="middle" font-family="Arial, sans-serif" font-size="19" font-weight="400" fill="#465f60">Up to 2 clarification rounds</text>
+<text x="1600.0" y="230.46" text-anchor="middle" font-family="Arial, sans-serif" font-size="19" font-weight="400" fill="#465f60">Up to 3 search attempts</text>
+<text x="760.0" y="487.8" text-anchor="middle" font-family="Arial, sans-serif" font-size="20" font-weight="400" fill="#465f60">Retry only below target, with no warning and attempts left.</text>
+<rect x="54" y="871" width="1710" height="96" rx="15" fill="#123c3b" stroke="#123c3b" stroke-width="2.4"/>
+<text x="88" y="907.78" text-anchor="start" font-family="Arial, sans-serif" font-size="17" font-weight="700" fill="#acf0e2">SHARED STATE</text>
+<text x="88" y="947.48" text-anchor="start" font-family="Arial, sans-serif" font-size="22" font-weight="400" fill="#ffffff">Request  /  answers  /  plan  /  postings  /  evidence  /  brief</text>
+<text x="930" y="907.78" text-anchor="start" font-family="Arial, sans-serif" font-size="17" font-weight="700" fill="#acf0e2">PAUSE AND RESUME</text>
+<text x="930" y="947.48" text-anchor="start" font-family="Arial, sans-serif" font-size="22" font-weight="400" fill="#ffffff">InMemorySaver  +  same thread ID  +  Command(resume=...)</text>
+</svg>
