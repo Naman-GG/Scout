@@ -2,6 +2,7 @@
 import json
 import os
 import secrets
+from collections import deque
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from threading import Lock, Thread
@@ -30,6 +31,17 @@ quota = GroqQuota()
 groq_http = httpx.Client(event_hooks={"response": [quota.observe]})
 runs = {}
 lock = Lock()
+starts = deque()
+
+
+def start_allowed(history, now):
+    """Called under the runs lock. Reserve a slot only for a new search."""
+    while history and now - history[0] >= 3600:
+        history.popleft()
+    if len(history) >= 30 or (len(history) >= 5 and now - history[-5] < 60):
+        return False
+    history.append(now)
+    return True
 
 
 class Run:
@@ -76,7 +88,16 @@ class Run:
         self.status = result
 
 
+def allowed_origin(host, origin, port):
+    public_host = os.getenv("SCOUT_HOSTNAME") or os.getenv("RENDER_EXTERNAL_HOSTNAME")
+    if public_host:
+        return host == public_host and origin == f"https://{public_host}"
+    return host in (f"127.0.0.1:{port}", f"localhost:{port}") and origin in (None, f"http://{host}")
+
+
 class Handler(BaseHTTPRequestHandler):
+    timeout = 15
+
     def reply(self, data, code=200, mime="application/json"):
         body = data if isinstance(data, bytes) else json.dumps(data).encode()
         self.send_response(code)
@@ -88,6 +109,8 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def do_GET(self):
+        if self.path == "/health":
+            return self.reply({"ok": True})
         if self.path == "/quota":
             return self.reply(quota.read())
         files = {"/": ("index.html", "text/html"), "/style.css": ("style.css", "text/css"),
@@ -103,8 +126,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         host = self.headers.get("Host")
-        if (host not in (f"127.0.0.1:{self.server.server_port}", f"localhost:{self.server.server_port}")
-                or self.headers.get("Origin") not in (None, f"http://{host}")
+        if (not allowed_origin(host, self.headers.get("Origin"), self.server.server_port)
                 or self.headers.get_content_type() != "application/json"):
             return self.send_error(403)
         try:
@@ -141,6 +163,8 @@ class Handler(BaseHTTPRequestHandler):
             elif self.path == "/start":
                 if not all(os.getenv(k) for k in ("GROQ_API_KEY", "ADZUNA_APP_ID", "ADZUNA_APP_KEY")):
                     return self.reply({"message": "Add Groq and Adzuna keys to .env and restart Scout."}, 400)
+                if not start_allowed(starts, monotonic()):
+                    return self.reply({"message": "Live search limit reached (5 per minute, 30 per hour across the demo). Try a saved example or retry later."}, 429)
                 run = Run()
                 runs[run.key] = run
                 value = {"original": text.strip()}
@@ -155,6 +179,8 @@ class Handler(BaseHTTPRequestHandler):
 
 if __name__ == "__main__":
     load_dotenv(ROOT.parent / ".env")
-    server = ThreadingHTTPServer(("127.0.0.1", 8765), Handler)
-    print("Scout is running at http://127.0.0.1:8765", flush=True)
+    host = "0.0.0.0" if os.getenv("PORT") else "127.0.0.1"
+    port = int(os.getenv("PORT", "8765"))
+    server = ThreadingHTTPServer((host, port), Handler)
+    print(f"Scout is running at http://{host}:{port}", flush=True)
     server.serve_forever()

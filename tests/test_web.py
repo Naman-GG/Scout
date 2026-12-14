@@ -55,3 +55,31 @@ def test_only_validated_edits_reach_both_search_paths(monkeypatch):
     assert boards == [(["BI Analyst"], "Bangalore", "in", 7)]
     notes = run.status["brief"]["run_notes"]
     assert notes["target_postings"] == 1 and notes["lookback_days"] == 7
+
+
+def test_web_origin(monkeypatch):
+    from scout.web import allowed_origin
+
+    monkeypatch.delenv("SCOUT_HOSTNAME", raising=False)
+    monkeypatch.delenv("RENDER_EXTERNAL_HOSTNAME", raising=False)
+    assert allowed_origin("localhost:8765", "http://localhost:8765", 8765)
+    assert not allowed_origin("localhost:8765", "https://example.org", 8765)
+    monkeypatch.setenv("RENDER_EXTERNAL_HOSTNAME", "scout.onrender.com")
+    assert allowed_origin("scout.onrender.com", "https://scout.onrender.com", 10000)
+    assert not allowed_origin("scout.onrender.com", None, 10000)
+    assert not allowed_origin("scout.onrender.com", "https://example.org", 10000)
+    assert not allowed_origin("example.org", "https://example.org", 10000)
+
+
+def test_demo_start_limits_use_rolling_windows():
+    from collections import deque
+    from scout.web import start_allowed
+
+    history = deque()
+    for minute in range(6):
+        for _ in range(5):
+            assert start_allowed(history, minute * 60)
+        assert not start_allowed(history, minute * 60 + 59)
+    assert not start_allowed(history, 3599)
+    assert start_allowed(history, 3600)
+    assert len(history) == 26

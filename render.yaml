@@ -1,0 +1,17 @@
+services:
+  - type: web
+    name: joveo-scout
+    runtime: python
+    plan: free
+    buildCommand: uv sync --locked --no-dev
+    startCommand: .venv/bin/python -m scout.web
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.12.13"
+      - key: GROQ_API_KEY
+        sync: false
+      - key: ADZUNA_APP_ID
+        sync: false
+      - key: ADZUNA_APP_KEY
+        sync: false
