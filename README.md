@@ -293,9 +293,15 @@ The original ad stays intact. Extra text and provider live in
 Distinct listings can share the same description. Coverage measures the
 presence of detected skills, not the accuracy of each match or skill.
 
-Groq reads batches of up to 12 titles and opening excerpts (500 characters).
-A separate pass reads up to 2,400 characters per enriched or long direct listing in groups
-of three, prioritizing qualifications and skills. Additional skills are merged
+Scout checks the title and first 500 description characters. A second
+pass considers up to 2,400 characters from longer listings, prioritizing
+qualifications. When no work-context cues are present, only literal matches
+from the local vocabulary can pass validation, so these ads skip the skills
+model call. Groq receives contextual excerpts in batches of up to 12 ads
+(300 characters each) or three longer ads (1,200 characters each).
+Suggestions are checked against the original text and merged with local
+matches. Context clipping can miss skills outside the selected spans.
+Additional skills are merged
 with successful baseline results. Supplemental failures preserve baseline
 skills. See `analysis.skills.enriched_ids`, `enrichment_failed_ids` and
 `with_skills` for coverage. Divide `with_skills` by all accepted ads to measure

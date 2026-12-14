@@ -82,7 +82,7 @@ class Extractor:
 
 @pytest.mark.parametrize("count", [0, 25, 201])
 def test_batched_skill_coverage(count):
-    rows = [posting(i, "Postgres or PostgreSQL") for i in range(count)]
+    rows = [posting(i, "Experience with Postgres or PostgreSQL") for i in range(count)]
     model = Extractor()
     result = analyze_skills(MarketAnalysis.from_postings(rows), rows, model)
     assert model.calls == (count + 11) // 12
@@ -116,3 +116,34 @@ def test_lpa_and_currency_filter():
     assert result.compensation.observations["in/1"].quote == "₹12–18 LPA"
     assert analyze_compensation(result, rows, "in", "USD").compensation.median is None
     assert analyze_compensation(result, rows, "in") == result
+
+
+def test_hybrid_packs_context_across_local_rows_and_keeps_ids():
+    import json
+
+    class ContextModel:
+        def with_structured_output(self, *args, **kwargs):
+            return self
+
+        def invoke(self, messages):
+            ads = json.loads(messages[-1][1])["skill_ads"]
+            assert [ad["index"] for ad in ads] == [0, 1]
+            assert all(len(ad["text"]) <= 300 for ad in ads)
+            return SkillBatch(rows=[dict(index=1, skills=["Rust", "invented"]),
+                                    dict(index=0, skills=["Kotlin"])])
+
+    rows = [posting(i, "Postgres or PostgreSQL") for i in range(25)]
+    rows[2] = posting(2, "Experience with Kotlin")
+    rows[24] = posting(24, "SQL " + "Intro " * 60 + "Skills required: Rust")
+    result = analyze_skills(MarketAnalysis.from_postings(rows), rows, ContextModel())
+    assert result.skills.counts == {"PostgreSQL": 23, "SQL": 1, "kotlin": 1, "rust": 1}
+    assert result.evidence["us/24"].skills == ["SQL", "rust"]
+    assert result.evidence["us/2"].skills == ["kotlin"]
+
+
+def test_local_only_requires_no_skill_call():
+    rows = [posting(0, "SQL and Postgres"), posting(1, "Join the team")]
+    model = Extractor()
+    result = analyze_skills(MarketAnalysis.from_postings(rows), rows, model)
+    assert not model.calls
+    assert result.skills.analyzed == 2 and result.skills.with_skills == 1
