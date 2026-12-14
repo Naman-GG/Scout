@@ -53,6 +53,7 @@ class State(TypedDict, total=False):
     history: list[Exchange]
     request: Request
     plan: SearchPlan
+    cancelled: bool
     searches: list[dict]
     candidates: list[dict]
     board_failures: list[str]
@@ -70,6 +71,33 @@ def clarify(state: State):
     questions = state["request"].questions
     answer = interrupt(questions)
     return {"history": [*state.get("history", []), {"questions": questions, "answer": answer}]}
+
+
+def review_plan(state: State):
+    """Keep the interrupt separate so resume never regenerates the plan."""
+    request = state["request"]
+    proposed = state["plan"]
+    prompt = {
+        "kind": "plan", "role": request.role, "location": request.location,
+        "country": request.country, "details": request.details,
+        "plan": proposed.model_dump(),
+    }
+    while True:
+        decision = interrupt(prompt)
+        if decision == "cancel":
+            return {"cancelled": True}
+        if decision == "approve":
+            return {"plan": proposed, "cancelled": False}
+        try:
+            edited = SearchPlan.model_validate(decision, strict=True, extra="forbid")
+            titles = [" ".join(title.split()) for title in edited.titles]
+            if any(not title or len(title) > 150 for title in titles):
+                raise ValueError
+            if len(set(title.casefold() for title in titles)) != len(titles):
+                raise ValueError
+            return {"plan": edited.model_copy(update={"titles": titles}), "cancelled": False}
+        except ValueError:
+            prompt = {**prompt, "error": "Use 1–3 distinct titles, 1–90 days and a target of 1–100."}
 
 
 def intake_route(state: State):
@@ -221,7 +249,7 @@ def screening_excerpt(ad):
     return text[:240]
 
 
-def build_graph(model, jobs=search_jobs, discovery=discover):
+def build_graph(model, jobs=search_jobs, discovery=discover, *, require_approval=True):
     def structured(schema, instruction, data):
         return model.with_structured_output(schema, method="json_schema", strict=True).invoke([
             ("system", instruction),
@@ -299,7 +327,7 @@ def build_graph(model, jobs=search_jobs, discovery=discover):
                     days=plan.days, limit=min(100, remaining + 15))
         direct, updates = [], {}
         if not history:
-            direct, failures = discovery([request.role, *plan.titles], request.location,
+            direct, failures = discovery(plan.titles, request.location,
                                          request.country.lower(), plan.days)
             updates["board_failures"] = failures
         try:
@@ -383,7 +411,13 @@ def build_graph(model, jobs=search_jobs, discovery=discover):
     graph.add_conditional_edges("intake", intake_route, ["clarify", "plan", "unresolved"])
     graph.add_edge("clarify", "intake")
     graph.add_edge("unresolved", END)
-    graph.add_edge("plan", "search")
+    if require_approval:
+        graph.add_node("review_plan", review_plan)
+        graph.add_edge("plan", "review_plan")
+        graph.add_conditional_edges("review_plan", lambda state: END if state["cancelled"] else "search",
+                                    ["search", END])
+    else:
+        graph.add_edge("plan", "search")
     graph.add_edge("search", "filter")
     graph.add_edge("broaden", "filter")
     graph.add_conditional_edges("filter", search_route, ["broaden", "finish"])
