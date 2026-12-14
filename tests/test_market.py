@@ -1,3 +1,4 @@
+import json
 import pytest
 
 from scout.analysis import MarketAnalysis
@@ -75,9 +76,10 @@ class Extractor:
 
     def invoke(self, messages):
         self.calls += 1
-        if self.calls == 2:
+        if 2 <= self.calls <= 4:
             raise ValueError("invalid output")
-        return SkillBatch(rows=[dict(index=i, skills=["postgres", "invented"]) for i in range(12)])
+        ads = json.loads(messages[-1][1])["skill_ads"]
+        return SkillBatch(rows=[dict(index=ad["index"], skills=["postgres", "invented"]) for ad in ads])
 
 
 @pytest.mark.parametrize("count", [0, 25, 201])
@@ -85,7 +87,7 @@ def test_batched_skill_coverage(count):
     rows = [posting(i, "Experience with Postgres or PostgreSQL") for i in range(count)]
     model = Extractor()
     result = analyze_skills(MarketAnalysis.from_postings(rows), rows, model)
-    assert model.calls == (count + 11) // 12
+    assert model.calls == (count + 11) // 12 + (2 if count else 0)
     if count:
         assert result.skills.analyzed == count - 12
         assert result.skills.counts == {"PostgreSQL": count - 12}
@@ -119,8 +121,6 @@ def test_lpa_and_currency_filter():
 
 
 def test_hybrid_packs_context_across_local_rows_and_keeps_ids():
-    import json
-
     class ContextModel:
         def with_structured_output(self, *args, **kwargs):
             return self

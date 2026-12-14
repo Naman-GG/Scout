@@ -188,6 +188,15 @@ document.addEventListener('keydown',e=>{
 });
 const dialog=$('#request'),form=$('form'),query=$('#query');
 const review=$('#review');
+const currency=$('#currency');
+let profile=Array.from(crypto.getRandomValues(new Uint8Array(16)), n=>n.toString(16).padStart(2,'0')).join('');
+try {
+  const saved=localStorage.getItem('scout.profile');
+  if(/^[a-f0-9]{32}$/.test(saved))profile=saved;
+  localStorage.setItem('scout.profile',profile);
+  currency.value=localStorage.getItem('scout.currency')||'auto';
+  if(!currency.value)currency.value='auto';
+} catch { /* Storage disabled. Keep the preference for this tab only. */ }
 let session=null, busy=false, reviewing=false;
 function editMode(editing) {
   for(const field of review.querySelectorAll('textarea,input'))field.readOnly=!editing;
@@ -241,6 +250,7 @@ dialog.addEventListener('cancel',event=>{
 function loading(active) {
   busy=active;
   form.hidden=active||reviewing;
+  $('#preference').hidden=!!session;
   review.hidden=active||!reviewing;
   $('#progress').hidden=!active;
   $('#request .close').setAttribute('aria-label',active?'Minimise':'Close');
@@ -263,7 +273,8 @@ $('#new').onclick=()=>{
 form.onsubmit=async e=>{
   e.preventDefault();
   if(!query.value.trim())return;
-  send(session?'/resume':'/start',{text:query.value});
+  if(session)return send('/resume',{text:query.value});
+  send('/start',{text:query.value,profile,currency:currency.value});
 };
 async function send(path,payload) {
   if(busy)return;
@@ -274,6 +285,12 @@ async function send(path,payload) {
   $('#progress').textContent=payload.decision==='cancel'?'Cancelling…':'Starting Scout…';
   try {
     const result=await api(path,{key:session||'',...payload});
+    if(path==='/start'){
+      try {
+        if(payload.currency==='auto')localStorage.removeItem('scout.currency');
+        else localStorage.setItem('scout.currency',payload.currency);
+      } catch { /* Storage disabled. */ }
+    }
     session=result.key;
     for(;;){
       const status=await api('/status',{key:session,planReview:true});

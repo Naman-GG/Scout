@@ -10,7 +10,8 @@ from scout.usage import observe_usage
 CONFIG = {"configurable": {"thread_id": "test-run"}}
 
 
-def workflow(monkeypatch, ambiguous=False, thin=False, vague=False, discovery=lambda *args: ([], []), approval=False):
+def workflow(monkeypatch, ambiguous=False, thin=False, vague=False, discovery=lambda *args: ([], []),
+             approval=False, store=None, mutate=None):
     monkeypatch.setenv("ADZUNA_APP_ID", "fixture")
     monkeypatch.setenv("ADZUNA_APP_KEY", "fixture")
     calls = []
@@ -45,6 +46,8 @@ def workflow(monkeypatch, ambiguous=False, thin=False, vague=False, discovery=la
                 answer = dict(titles=["Data Analyst", "BI Analyst", "Analytics Analyst"], days=30,
                               target=30 if thin else 1)
             message["content"] = json.dumps(answer)
+        if mutate:
+            mutate(body, data, message)
         return httpx.Response(200, json={"id": "mock", "object": "chat.completion",
             "model": "openai/gpt-oss-120b", "created": 1,
             "usage": {"prompt_tokens": 12, "completion_tokens": 3, "total_tokens": 15},
@@ -61,7 +64,7 @@ def workflow(monkeypatch, ambiguous=False, thin=False, vague=False, discovery=la
     monkeypatch.setattr(httpx, "get", adzuna)
     model = ChatGroq(model="openai/gpt-oss-120b", api_key="fixture",
                      http_client=httpx.Client(transport=httpx.MockTransport(groq), event_hooks={"response": [observe_usage]}))
-    return build_graph(model, discovery=discovery, require_approval=approval), calls
+    return build_graph(model, discovery=discovery, require_approval=approval, store=store), calls
 
 
 def test_clear(monkeypatch):

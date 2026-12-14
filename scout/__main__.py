@@ -14,6 +14,8 @@ from langgraph.types import Command
 
 from .graph import build_graph
 from .jobs import SearchError
+from .preferences import OPTIONS, currency_preference, open_store
+from .quota import GroqQuota
 from .usage import TokenUsage, observe_usage
 
 
@@ -56,6 +58,8 @@ def main():
     parser.add_argument("--brief-out", type=Path, metavar="DIRECTORY",
                         help="Write the market brief to brief.json and brief.md")
     parser.add_argument("--auto-approve", action="store_true", help="Skip the search plan review")
+    parser.add_argument("--currency", choices=["auto", *OPTIONS],
+                        help="Remember a pay currency for future searches, or auto to clear")
     options = parser.parse_args()
     load_dotenv(".env")
     required = ("GROQ_API_KEY", "ADZUNA_APP_ID", "ADZUNA_APP_KEY")
@@ -64,16 +68,20 @@ def main():
         parser.error("Add these values to Joveo/.env: " + ", ".join(missing))
 
     usage = TokenUsage()
-    with httpx.Client(event_hooks={"response": [observe_usage]}) as client, usage.track():
+    quota = GroqQuota()
+    hooks = {"request": [quota.pace], "response": [quota.observe, observe_usage]}
+    with open_store() as store, httpx.Client(event_hooks=hooks) as client, usage.track():
+        if options.currency:
+            currency_preference(store, "cli", options.currency)
         try:
-            return run(options, create_model(http_client=client), usage)
+            return run(options, create_model(http_client=client), usage, store)
         finally:
             print("Groq usage", json.dumps(usage.snapshot()), file=sys.stderr)
 
 
-def run(options, model, usage):
-    graph = build_graph(model, require_approval=not options.auto_approve)
-    config = {"configurable": {"thread_id": str(uuid4())}}
+def run(options, model, usage, store=None):
+    graph = build_graph(model, require_approval=not options.auto_approve, store=store)
+    config = {"configurable": {"thread_id": str(uuid4()), "profile": "cli"}}
     result = graph.invoke({"original": options.request}, config)
     while result.get("__interrupt__"):
         prompt = result["__interrupt__"][0].value
@@ -100,6 +108,7 @@ def run(options, model, usage):
             sys.exit(f"Could not write the market brief: {error}")
     result["token_usage"] = usage.snapshot()
     result.pop("candidates", None)
+    result.pop("skill_parts", None)
     result["count"] = len(result.get("postings", []))
     print(json.dumps(result, default=lambda obj: obj.model_dump(mode="json"), ensure_ascii=False, indent=2))
     return 0 if "plan" in result else 1

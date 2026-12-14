@@ -4,10 +4,10 @@ import re
 from collections import defaultdict
 
 from groq import APIError
-from langchain_core.exceptions import OutputParserException
 from pydantic import BaseModel
 
 from .analysis import Finding, MarketAnalysis, SkillSummary, confidence_for
+from .recovery import InvalidModelOutput, generate
 
 
 class SkillRow(BaseModel):
@@ -93,7 +93,6 @@ def skill_context(text, limit):
 
 def extract_batch(extractor, texts, excerpts):
     pending = [{"index": i, "text": text} for i, text in enumerate(excerpts)]
-    results = {}
     messages = [
         ("system", "Read each ad independently. Return one row per supplied index, including empty skills arrays. "
          "Copy verbatim only explicitly requested skill, technology, tool or method names "
@@ -101,19 +100,17 @@ def extract_batch(extractor, texts, excerpts):
          "company names, generic titles and implied skills. Never invent a skill."),
         ("human", json.dumps({"skill_ads": pending}, ensure_ascii=False)),
     ]
+
+    def check(batch):
+        if sorted(row.index for row in batch.rows) != list(range(len(texts))):
+            raise InvalidModelOutput("Return every supplied index exactly once, with no other indices.")
+        return batch
+
     try:
-        result = extractor.invoke(messages)
-    except (APIError, OutputParserException, ValueError):
-        return results
-    by_index = defaultdict(list)
-    for row in result.rows:
-        by_index[row.index].append(row.skills)
-    for row in pending:
-        i = row["index"]
-        if len(by_index[i]) == 1:
-            # Verify against the original text, including context outside the excerpt.
-            results[i] = grounded_skills(by_index[i][0], texts[i])
-    return results
+        result = generate(extractor, messages, check)
+    except (APIError, InvalidModelOutput):
+        return {}
+    return {row.index: grounded_skills(row.skills, texts[row.index]) for row in result.rows}
 
 
 def additional_text(enrichment):
@@ -148,12 +145,12 @@ def hybrid_skills(extractor, texts, batch_size, limit):
     return results
 
 
-def analyze_skills(analysis: MarketAnalysis, postings: list[dict], model) -> MarketAnalysis:
+def extract_skills(postings, model):
     extractor = model.with_structured_output(SkillBatch, method="json_schema", strict=True)
-    evidence = {key: ad.model_copy(update={"skills": None}) for key, ad in analysis.evidence.items()}
+    by_id = {p["id"]: None for p in postings}
     texts = [" ".join((p["title"] + " " + p["description"][:500]).split()) for p in postings]
     for i, skills in hybrid_skills(extractor, texts, 12, 300).items():
-        evidence[postings[i]["id"]].skills = skills
+        by_id[postings[i]["id"]] = skills
 
     enriched = [p for p in postings if p.get("enrichment")]
     extended = enriched + [p for p in postings if p.get("provider") and
@@ -162,11 +159,28 @@ def analyze_skills(analysis: MarketAnalysis, postings: list[dict], model) -> Mar
     texts = [additional_text(p.get("enrichment") or p) for p in extended]
     extra = hybrid_skills(extractor, texts, 3, 1200)
     for i, posting in enumerate(extended):
-        ad = evidence[posting["id"]]
+        key = posting["id"]
         if i not in extra:
             extra_failed.append(posting["id"])
-        elif ad.skills is not None:
-            ad.skills = sorted(set(ad.skills).union(extra[i]))
+        elif by_id[key] is not None:
+            by_id[key] = sorted(set(by_id[key]).union(extra[i]))
+    return {"skills": by_id, "enriched": [p["id"] for p in enriched], "extra_failed": extra_failed}
+
+
+def merge_skills(analysis: MarketAnalysis, parts: list[dict]) -> MarketAnalysis:
+    # Rebuild in evidence order. Percentages must use the global coverage denominator.
+    by_id = {}
+    enriched, extra_failed = set(), set()
+    for part in parts:
+        if by_id.keys() & part["skills"].keys():
+            raise ValueError("Overlapping skill batches.")
+        by_id.update(part["skills"])
+        enriched.update(part["enriched"])
+        extra_failed.update(part["extra_failed"])
+    if by_id.keys() != analysis.evidence.keys():
+        raise ValueError("Skill batches do not cover the evidence.")
+    evidence = {key: ad.model_copy(update={"skills": by_id[key]})
+                for key, ad in analysis.evidence.items()}
 
     support = defaultdict(list)
     failed = []
@@ -179,7 +193,8 @@ def analyze_skills(analysis: MarketAnalysis, postings: list[dict], model) -> Mar
     analyzed = len(evidence) - len(failed)
     ranked = sorted(support, key=lambda name: (-len(support[name]), name))
     summary = SkillSummary(
-        enriched_ids=[p["id"] for p in enriched], enrichment_failed_ids=extra_failed,
+        enriched_ids=[k for k in evidence if k in enriched],
+        enrichment_failed_ids=[k for k in evidence if k in extra_failed],
         with_skills=sum(bool(ad.skills) for ad in evidence.values()),
         analyzed=analyzed, failed_ids=failed,
         counts={name: len(support[name]) for name in ranked},
@@ -195,3 +210,7 @@ def analyze_skills(analysis: MarketAnalysis, postings: list[dict], model) -> Mar
         ))
     return MarketAnalysis(**{**analysis.model_dump(), "evidence": evidence,
                              "skills": summary, "findings": findings})
+
+
+def analyze_skills(analysis: MarketAnalysis, postings: list[dict], model) -> MarketAnalysis:
+    return merge_skills(analysis, [extract_skills(postings, model)])

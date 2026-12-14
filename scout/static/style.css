@@ -173,3 +173,7 @@ header .row{height:auto;flex-wrap:wrap;padding:10px 0;gap:8px}
 .usage th,.usage td{padding:8px 10px;text-align:right;border-bottom:1px solid #dbe7e4}
 .usage th:first-child{text-align:left}
 .usage tfoot{font-weight:700;background:#eef7f4}
+
+#preference {margin: 14px 0}
+#currency {display: block; width: 100%; margin: 6px 0; padding: 9px; border: 1px solid #b5cbc7; border-radius: 8px; background: white; color: inherit; font: inherit}
+#preference small {display: block; color: #506765; line-height: 1.45}

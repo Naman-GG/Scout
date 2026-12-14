@@ -46,7 +46,7 @@ def test_only_validated_edits_reach_both_search_paths(monkeypatch):
     run.process({"original": "Data Analyst, Bangalore"})
     edited = {"titles": ["BI Analyst"], "days": 7, "target": 1}
     for invalid in [dict(edited, titles=[" "]), dict(edited, days=0),
-                    dict(edited, titles=["BI Analyst", "bi analyst"]), dict(edited, target=101)]:
+                    dict(edited, titles=["BI Analyst", "bi analyst"]), dict(edited, target=301)]:
         run.process(Command(resume=invalid))
         assert run.status["state"] == "review" and run.status["error"]
         assert not calls and not boards
@@ -100,3 +100,52 @@ def test_usage_survives_interrupts_and_isolates_runs(monkeypatch):
     assert result["nodes"]["skills"]["calls"] == 1
     assert result["totals"]["total"] == result["totals"]["calls"] * 15
     assert Run().usage.snapshot()["totals"]["total"] == 0
+
+
+def test_web_preferences_are_isolated_and_clearable(monkeypatch, tmp_path):
+    import json
+    from collections import deque
+    from io import BytesIO
+    from types import SimpleNamespace
+
+    from scout import web
+    from scout.preferences import open_store
+
+    monkeypatch.setenv("SCOUT_DATA_DIR", str(tmp_path))
+    for key in ("GROQ_API_KEY", "ADZUNA_APP_ID", "ADZUNA_APP_KEY"):
+        monkeypatch.setenv(key, "fixture")
+    monkeypatch.setattr(web, "runs", {})
+    monkeypatch.setattr(web, "starts", deque())
+    monkeypatch.setattr(web, "create_model", lambda **kwargs: None)
+    monkeypatch.setattr(web, "build_graph", lambda model, store: workflow(
+        monkeypatch, store=store, approval=True)[0])
+    monkeypatch.setattr(web, "Thread", lambda target, args, daemon: SimpleNamespace(
+        start=lambda: target(*args)))
+    monkeypatch.delenv("SCOUT_HOSTNAME", raising=False)
+    monkeypatch.delenv("RENDER_EXTERNAL_HOSTNAME", raising=False)
+
+    def start(profile, currency=None):
+        body = json.dumps(dict(text="Data Analyst, Bangalore", profile=profile, currency=currency)).encode()
+        handler = web.Handler.__new__(web.Handler)
+        handler.server = SimpleNamespace(store=store, server_port=8765)
+        handler.path = "/start"
+        handler.headers = web.Handler.MessageClass()
+        handler.headers["Host"] = "localhost:8765"
+        handler.headers["Content-Type"] = "application/json"
+        handler.headers["Content-Length"] = str(len(body))
+        handler.rfile = BytesIO(body)
+        response = {}
+        handler.reply = lambda data, code=200: response.update(data, code=code)
+        handler.do_POST()
+        if response["code"] != 200:
+            return response["code"]
+        return web.runs[response["key"]].status["details"]
+
+    with open_store() as store:
+        assert start("cli", "EUR") == 400
+        assert start("a" * 32, "XXX") == 400
+        assert "EUR" in start("a" * 32, "EUR")
+        assert "EUR" in start("a" * 32)
+        assert "EUR" not in start("b" * 32)
+        assert "EUR" not in start("a" * 32, "auto")
+        assert "EUR" not in start("a" * 32)

@@ -10,6 +10,7 @@ dependencies = [
     "pydantic>=2.10,<3",
     "python-dotenv>=1,<2",
     "rapidfuzz>=3,<4",
+    "langgraph-checkpoint-sqlite>=3,<4",
 ]
 
 [dependency-groups]

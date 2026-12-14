@@ -2,7 +2,7 @@
 import math
 import re
 from threading import Lock
-from time import monotonic
+from time import monotonic, sleep
 
 
 def seconds(value):
@@ -22,6 +22,29 @@ class GroqQuota:
     def __init__(self):
         self.lock = Lock()
         self.latest = {}
+        self.capacity = 0
+        self.balance = 0
+        self.updated = 0
+
+    def _available(self, now):
+        return min(self.capacity, self.balance + (now - self.updated) * self.capacity / 60)
+
+    def pace(self, request):
+        """Reserve an estimated prompt and output budget before concurrent Groq calls."""
+        estimate = len(request.content) // 3 + 512
+        while True:
+            with self.lock:
+                if not self.capacity:
+                    return
+                now = monotonic()
+                needed = min(estimate, self.capacity)
+                available = self._available(now)
+                if available >= needed:
+                    self.balance = available - needed
+                    self.updated = now
+                    return
+                delay = (needed - available) * 60 / self.capacity
+            sleep(max(0.01, delay))
 
     def observe(self, response):
         if response.status_code != 429 and not response.is_success:
@@ -36,7 +59,14 @@ class GroqQuota:
                 reset = seconds(headers.get(f"x-ratelimit-reset-{key}"))
                 snapshot[key] = {"limit": int(maximum), "left": int(left), "reset": reset}
         with self.lock:
-            self.latest = dict(snapshot, observed=monotonic())
+            now = monotonic()
+            self.latest = dict(snapshot, observed=now)
+            if tokens := snapshot.get("tokens"):
+                # A late response must never erase another worker's reservation.
+                available = self._available(now) if self.capacity else tokens["limit"]
+                self.capacity = tokens["limit"]
+                self.balance = min(available, tokens["left"])
+                self.updated = now
 
     def read(self):
         with self.lock:
